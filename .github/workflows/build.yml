@@ -37,6 +37,14 @@ jobs:
         shell: bash
         run: test "$(target/release/battray.exe --version)" = "battray $(cargo pkgid | sed 's/.*[#@]//')"
 
+      - name: Check static CRT
+        shell: pwsh
+        run: |
+          if (Select-String -Path target/release/battray.exe -Pattern 'VCRUNTIME140.dll' -SimpleMatch -Quiet) {
+            Write-Error 'battray.exe depends on VCRUNTIME140.dll'
+            exit 1
+          }
+
       - name: Build installer
         shell: pwsh
         # A pinned Inno Setup, not whatever the runner image happens to have.

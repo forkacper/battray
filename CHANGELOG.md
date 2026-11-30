@@ -5,6 +5,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed
+
+- battray no longer needs the Visual C++ Redistributable: on a Windows without it,
+  it exited at once with a missing VCRUNTIME140.dll.
+
 ## [0.5.0] - 2026-11-30
 
 ### Added
