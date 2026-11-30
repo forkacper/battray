@@ -44,6 +44,7 @@ use crate::devices::ChargeState;
 use crate::icon::{self, Rgb};
 use crate::log;
 use crate::tray::{self, Change};
+use crate::update::Status;
 use crate::util::wide;
 use crate::worker::DeviceState;
 
@@ -59,10 +60,12 @@ const IDC_DIAGNOSTICS: i32 = 18;
 const IDC_FOLDER: i32 = 19;
 const IDC_EXIT: i32 = 20;
 const IDC_HINT: i32 = 21;
+const IDC_CHECK_UPDATES: i32 = 22;
+const IDC_UPDATE: i32 = 23;
 
 /// Client area size in device-independent pixels.
 const CLIENT_W: i32 = 420;
-const CLIENT_H: i32 = 428;
+const CLIENT_H: i32 = 460;
 const STYLE: u32 = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX;
 /// Widths of the Device, Battery and Status columns.
 const COLUMNS: [(&str, i32); 3] = [("Device", 196), ("Battery", 64), ("Status", 120)];
@@ -79,7 +82,7 @@ struct Control {
 }
 
 /// Every control, in tab order. Positions are in device-independent pixels.
-fn controls() -> [Control; 16] {
+fn controls() -> [Control; 18] {
     const fn c(id: i32, class: PCWSTR, text: &'static str, style: u32, rect: [i32; 4]) -> Control {
         Control {
             id,
@@ -144,23 +147,32 @@ fn controls() -> [Control; 16] {
             check,
             [16, 298, 388, 24],
         ),
-        c(IDC_REFRESH, button, "Refresh now", push, [16, 340, 124, 30]),
+        c(
+            IDC_CHECK_UPDATES,
+            button,
+            "Check for updates",
+            check,
+            [16, 330, 216, 24],
+        ),
+        // Shown only while a newer version is available.
+        c(IDC_UPDATE, button, "", push, [240, 326, 164, 30]),
+        c(IDC_REFRESH, button, "Refresh now", push, [16, 372, 124, 30]),
         c(
             IDC_DIAGNOSTICS,
             button,
             "Save diagnostics",
             push,
-            [148, 340, 124, 30],
+            [148, 372, 124, 30],
         ),
         c(
             IDC_FOLDER,
             button,
             "Open data folder",
             push,
-            [280, 340, 124, 30],
+            [280, 372, 124, 30],
         ),
-        c(IDC_HINT, label, "", 0, [16, 390, 276, 20]),
-        c(IDC_EXIT, button, "Exit battray", push, [300, 384, 104, 30]),
+        c(IDC_HINT, label, "", 0, [16, 422, 276, 20]),
+        c(IDC_EXIT, button, "Exit battray", push, [300, 416, 104, 30]),
     ]
 }
 
@@ -170,6 +182,9 @@ pub struct View<'a> {
     pub polled: bool,
     pub config: &'a Config,
     pub autostart: bool,
+    pub update: &'a Status,
+    /// Whether the update button installs the update or opens the download page.
+    pub installed: bool,
 }
 
 struct State {
@@ -363,13 +378,6 @@ fn init_controls(hwnd: HWND) {
     let updown = item(hwnd, IDC_UPDOWN);
     let (min, max) = THRESHOLD_RANGE;
     send(updown, UDM_SETRANGE32, usize::from(min), isize::from(max));
-    set_text(
-        item(hwnd, IDC_HINT),
-        &format!(
-            "battray {} · closing keeps it in the tray",
-            env!("CARGO_PKG_VERSION")
-        ),
-    );
 }
 
 /// Sizes the window so its client area is `CLIENT_W` x `CLIENT_H` at `dpi`.
@@ -534,6 +542,8 @@ fn fill(hwnd: HWND, view: &View) {
         EnableWindow(item(hwnd, IDC_UPDOWN), enabled);
     }
     set_check(item(hwnd, IDC_AUTOSTART), view.autostart);
+    set_check(item(hwnd, IDC_CHECK_UPDATES), view.config.check_updates);
+    fill_update(hwnd, view);
 
     STATE.with(|s| {
         if let Some(state) = s.borrow_mut().as_mut() {
@@ -541,6 +551,45 @@ fn fill(hwnd: HWND, view: &View) {
             state.colors = colors;
         }
     });
+}
+
+/// The update button and the hint line below the buttons.
+fn fill_update(hwnd: HWND, view: &View) {
+    let button = item(hwnd, IDC_UPDATE);
+    let (hint, label, enabled) = match view.update {
+        Status::Available(v) => (
+            format!("battray {v} is available"),
+            Some(tray::update_label(v, view.installed)),
+            true,
+        ),
+        Status::Failed(v) => (
+            format!("Update to {v} failed, try again"),
+            Some(tray::update_label(v, view.installed)),
+            true,
+        ),
+        Status::Downloading(v) => (
+            format!("Downloading battray {v}…"),
+            Some("Downloading…".to_owned()),
+            false,
+        ),
+        Status::UpToDate | Status::Installing => (
+            format!(
+                "battray {} · closing keeps it in the tray",
+                env!("CARGO_PKG_VERSION")
+            ),
+            None,
+            false,
+        ),
+    };
+    set_text(item(hwnd, IDC_HINT), &hint);
+    if let Some(label) = &label {
+        set_text(button, label);
+    }
+    // SAFETY: `button` is our child window.
+    unsafe {
+        EnableWindow(button, i32::from(enabled));
+        ShowWindow(button, if label.is_some() { SW_SHOW } else { SW_HIDE });
+    }
 }
 
 fn status(d: &DeviceState) -> &'static str {
@@ -652,6 +701,8 @@ fn command(hwnd: HWND, wparam: WPARAM) -> Option<Change> {
         }
         (IDC_NOTIFY, BN_CLICKED) => Some(Change::NotifyLow(is_checked(control))),
         (IDC_AUTOSTART, BN_CLICKED) => Some(Change::Autostart(is_checked(control))),
+        (IDC_CHECK_UPDATES, BN_CLICKED) => Some(Change::CheckUpdates(is_checked(control))),
+        (IDC_UPDATE, BN_CLICKED) => Some(Change::Update),
         (IDC_THRESHOLD, EN_CHANGE) => {
             let (min, max) = THRESHOLD_RANGE;
             read_number(control)

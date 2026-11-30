@@ -30,6 +30,7 @@ pub struct Config {
     pub interval_secs: u64,
     pub notify_low: bool,
     pub low_threshold: u8,
+    pub check_updates: bool,
 }
 
 impl Default for Config {
@@ -39,6 +40,7 @@ impl Default for Config {
             interval_secs: 60,
             notify_low: true,
             low_threshold: 20,
+            check_updates: true,
         }
     }
 }
@@ -87,6 +89,7 @@ impl Config {
                         cfg.low_threshold = v.min(100);
                     }
                 }
+                "check_updates" => cfg.check_updates = value != "0",
                 _ => {}
             }
         }
@@ -100,10 +103,11 @@ impl Config {
             TrayMode::Single(id) => format!("device:{id}"),
         };
         let text = format!(
-            "mode={mode}\ninterval={}\nnotify_low={}\nlow_threshold={}\n",
+            "mode={mode}\ninterval={}\nnotify_low={}\nlow_threshold={}\ncheck_updates={}\n",
             self.interval_secs,
             u8::from(self.notify_low),
-            self.low_threshold
+            self.low_threshold,
+            u8::from(self.check_updates)
         );
         fs::write(path, text)
     }
@@ -120,7 +124,7 @@ pub fn data_dir() -> PathBuf {
     dir
 }
 
-fn exe_path() -> Option<PathBuf> {
+pub fn exe_path() -> Option<PathBuf> {
     let mut buf = vec![0u16; MAX_PATH as usize];
     loop {
         // SAFETY: `buf` is writable for the stated length; a null module means this executable.
@@ -169,8 +173,13 @@ pub fn upgrade_autostart() {
 }
 
 fn read_run_value() -> Option<String> {
-    let key = wide(RUN_KEY);
-    let name = wide(RUN_VALUE);
+    read_user_string(RUN_KEY, RUN_VALUE)
+}
+
+/// A string value under `HKEY_CURRENT_USER`, if it exists and fits in 1023 characters.
+pub fn read_user_string(key: &str, name: &str) -> Option<String> {
+    let key = wide(key);
+    let name = wide(name);
     let mut buf = [0u16; 1024];
     let mut size = std::mem::size_of_val(&buf) as u32;
     // SAFETY: strings are null-terminated; `buf` and `size` describe a writable buffer.
@@ -229,6 +238,7 @@ mod tests {
             interval_secs: 300,
             notify_low: false,
             low_threshold: 15,
+            check_updates: false,
         };
         cfg.save(&path).expect("temp dir is writable");
         let loaded = Config::load(&path);
@@ -237,6 +247,7 @@ mod tests {
         assert_eq!(loaded.interval_secs, 300);
         assert!(!loaded.notify_low);
         assert_eq!(loaded.low_threshold, 15);
+        assert!(!loaded.check_updates);
     }
 
     #[test]
@@ -264,5 +275,6 @@ mod tests {
         let _ = fs::remove_file(&path);
         assert_eq!(loaded.mode, TrayMode::Lowest);
         assert_eq!(loaded.interval_secs, 60);
+        assert!(loaded.check_updates);
     }
 }

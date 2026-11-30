@@ -1,5 +1,6 @@
 //! The tray: a hidden window that owns the tray icons and their context menu, and
 //! applies settings changes coming from the menu or the settings window.
+//! It also announces new versions found by the update check.
 
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
@@ -14,8 +15,9 @@ use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, WPARAM};
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows_sys::Win32::UI::HiDpi::{GetDpiForSystem, GetSystemMetricsForDpi};
 use windows_sys::Win32::UI::Shell::{
-    NIF_ICON, NIF_INFO, NIF_MESSAGE, NIF_TIP, NIIF_WARNING, NIM_ADD, NIM_DELETE, NIM_MODIFY,
-    NOTIFYICONDATAW, Shell_NotifyIconW, ShellExecuteW,
+    NIF_ICON, NIF_INFO, NIF_MESSAGE, NIF_TIP, NIIF_INFO, NIIF_WARNING, NIM_ADD, NIM_DELETE,
+    NIM_MODIFY, NIN_BALLOONUSERCLICK, NOTIFY_ICON_INFOTIP_FLAGS, NOTIFYICONDATAW,
+    Shell_NotifyIconW, ShellExecuteW,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     ASFW_ANY, AllowSetForegroundWindow, AppendMenuW, CreatePopupMenu, CreateWindowExW,
@@ -35,6 +37,7 @@ use crate::devices::ChargeState;
 use crate::hid;
 use crate::icon::{self, Rgb};
 use crate::log;
+use crate::update::{self, Status};
 use crate::util::{copy_wide, wide};
 use crate::window::{self, View};
 use crate::worker::{self, Command, DeviceState, Notify, Shared};
@@ -46,6 +49,7 @@ const WM_UPDATED: u32 = WM_APP + 2;
 const WM_DIAGNOSTICS: u32 = WM_APP + 3;
 /// Sent by a second instance to open the settings window of the running one.
 const WM_SHOW_WINDOW: u32 = WM_APP + 4;
+const WM_UPDATE_STATUS: u32 = WM_APP + 5;
 
 /// Icon shown in the single-icon modes, and when there is nothing else to show.
 const MAIN_UID: u32 = 1;
@@ -61,6 +65,8 @@ const ID_DIAGNOSTICS: u32 = 7;
 const ID_OPEN_FOLDER: u32 = 8;
 const ID_EXIT: u32 = 9;
 const ID_OPEN: u32 = 10;
+const ID_UPDATE: u32 = 11;
+const ID_CHECK_UPDATES: u32 = 12;
 const ID_INTERVAL_BASE: u32 = 100;
 const ID_SINGLE_BASE: u32 = 200;
 
@@ -100,6 +106,15 @@ struct App {
     device_uids: HashMap<String, u32>,
     next_uid: u32,
     low_notified: HashSet<String>,
+    updater: Sender<update::Command>,
+    update_shared: update::Shared,
+    update_status: Status,
+    /// Whether this copy was installed by battray-setup.exe and can update itself.
+    installed: bool,
+    /// The newest version already announced in a balloon.
+    announced: Option<String>,
+    /// Whether the latest balloon is about an update, so clicking it starts one.
+    update_balloon: bool,
 }
 
 /// A settings change or action, from the tray menu or the settings window.
@@ -109,6 +124,8 @@ pub enum Change {
     NotifyLow(bool),
     Threshold(u8),
     Autostart(bool),
+    CheckUpdates(bool),
+    Update,
     Refresh,
     Diagnostics,
     OpenFolder,
@@ -197,6 +214,15 @@ pub fn run(config: Config, data_dir: PathBuf, open_window: bool) -> i32 {
         Duration::from_secs(config.interval_secs),
         data_dir.clone(),
     );
+    let update_shared: update::Shared = Arc::new(Mutex::new(Status::UpToDate));
+    let updater = update::spawn(
+        update::Notify {
+            hwnd: hwnd as usize,
+            msg: WM_UPDATE_STATUS,
+        },
+        Arc::clone(&update_shared),
+        config.check_updates,
+    );
     let mut app = App {
         hwnd,
         config,
@@ -210,6 +236,12 @@ pub fn run(config: Config, data_dir: PathBuf, open_window: bool) -> i32 {
         device_uids: HashMap::new(),
         next_uid: FIRST_DEVICE_UID,
         low_notified: HashSet::new(),
+        updater,
+        update_shared,
+        update_status: Status::UpToDate,
+        installed: update::is_installed(),
+        announced: None,
+        update_balloon: false,
     };
     app.refresh_icons();
     APP.with(|cell| *cell.borrow_mut() = Some(app));
@@ -277,6 +309,13 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
             match (lparam as u32) & 0xFFFF {
                 WM_LBUTTONUP => show_window(),
                 WM_RBUTTONUP | WM_CONTEXTMENU => show_menu(hwnd),
+                NIN_BALLOONUSERCLICK => {
+                    with_app(|app| {
+                        if app.update_balloon {
+                            app.apply(Change::Update);
+                        }
+                    });
+                }
                 _ => {}
             }
             0
@@ -291,6 +330,10 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
         }
         WM_DIAGNOSTICS => {
             with_app(|app| open_path(app.hwnd, &app.data_dir.join("diagnostics.txt")));
+            0
+        }
+        WM_UPDATE_STATUS => {
+            with_app(App::on_update_status);
             0
         }
         WM_DEVICECHANGE => {
@@ -372,6 +415,12 @@ impl App {
         }
     }
 
+    fn send_update(&self, cmd: update::Command) {
+        if self.updater.send(cmd).is_err() {
+            log!("update thread is gone");
+        }
+    }
+
     fn save_config(&self) {
         if let Err(e) = self.config.save(&self.config_path) {
             log!("cannot save {}: {e}", self.config_path.display());
@@ -390,12 +439,49 @@ impl App {
         self.sync_window();
     }
 
+    fn on_update_status(&mut self) {
+        self.update_status = self
+            .update_shared
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone();
+        match self.update_status.clone() {
+            Status::Available(version) if self.announced.as_ref() != Some(&version) => {
+                let action = if self.installed {
+                    "Click to update."
+                } else {
+                    "Click to open the download page."
+                };
+                self.announce(&format!("battray {version} is available"), action);
+                self.announced = Some(version);
+            }
+            Status::Failed(version) => self.announce(
+                "Update failed",
+                &format!("battray {version} could not be installed. Click to try again."),
+            ),
+            // The installer closes battray anyway; exiting first frees the executable.
+            Status::Installing => self.apply(Change::Exit),
+            _ => {}
+        }
+        self.sync_window();
+    }
+
+    fn announce(&mut self, title: &str, text: &str) {
+        let Some(&uid) = self.icons.keys().min() else {
+            return;
+        };
+        self.balloon(uid, NIIF_INFO, title, text);
+        self.update_balloon = true;
+    }
+
     fn view(&self) -> View<'_> {
         View {
             devices: &self.devices,
             polled: self.polled,
             config: &self.config,
             autostart: config::autostart_enabled(),
+            update: &self.update_status,
+            installed: self.installed,
         }
     }
 
@@ -567,14 +653,15 @@ impl App {
                 .copied()
                 .filter(|uid| self.icons.contains_key(uid))
                 .unwrap_or(MAIN_UID);
-            self.balloon(uid, "Low battery", &text);
+            self.balloon(uid, NIIF_WARNING, "Low battery", &text);
+            self.update_balloon = false;
         }
     }
 
-    fn balloon(&self, uid: u32, title: &str, text: &str) {
+    fn balloon(&self, uid: u32, flags: NOTIFY_ICON_INFOTIP_FLAGS, title: &str, text: &str) {
         let mut nid = self.nid(uid);
         nid.uFlags = NIF_INFO;
-        nid.dwInfoFlags = NIIF_WARNING;
+        nid.dwInfoFlags = flags;
         copy_wide(&mut nid.szInfoTitle, title);
         copy_wide(&mut nid.szInfo, text);
         // SAFETY: `nid` is fully initialised and refers to one of our icons.
@@ -590,6 +677,20 @@ impl App {
         append(menu, MF_STRING, ID_OPEN, "Open battray");
         // SAFETY: `menu` is valid; the default item is shown in bold.
         unsafe { SetMenuDefaultItem(menu, ID_OPEN, 0) };
+        match &self.update_status {
+            Status::Available(v) | Status::Failed(v) => {
+                append(menu, MF_STRING, ID_UPDATE, &update_label(v, self.installed));
+            }
+            Status::Downloading(v) => {
+                append(
+                    menu,
+                    MF_GRAYED,
+                    ID_NOOP,
+                    &format!("Downloading battray {v}…"),
+                );
+            }
+            Status::UpToDate | Status::Installing => {}
+        }
         separator(menu);
 
         if self.devices.is_empty() {
@@ -664,6 +765,12 @@ impl App {
             ID_AUTOSTART,
             "Start with Windows",
         );
+        append(
+            menu,
+            checked(self.config.check_updates),
+            ID_CHECK_UPDATES,
+            "Check for updates",
+        );
         separator(menu);
         append(menu, MF_STRING, ID_DIAGNOSTICS, "Save diagnostics report");
         append(menu, MF_STRING, ID_OPEN_FOLDER, "Open data folder");
@@ -679,6 +786,8 @@ impl App {
             ID_MODE_PER_DEVICE => Change::Mode(TrayMode::PerDevice),
             ID_NOTIFY => Change::NotifyLow(!self.config.notify_low),
             ID_AUTOSTART => Change::Autostart(!config::autostart_enabled()),
+            ID_UPDATE => Change::Update,
+            ID_CHECK_UPDATES => Change::CheckUpdates(!self.config.check_updates),
             ID_DIAGNOSTICS => Change::Diagnostics,
             ID_OPEN_FOLDER => Change::OpenFolder,
             ID_EXIT => Change::Exit,
@@ -726,6 +835,18 @@ impl App {
             Change::Autostart(on) => {
                 if let Err(e) = config::set_autostart(on) {
                     log!("cannot change autostart: {e}");
+                }
+            }
+            Change::CheckUpdates(on) => {
+                self.config.check_updates = on;
+                self.save_config();
+                self.send_update(update::Command::SetEnabled(on));
+            }
+            Change::Update => {
+                if self.installed {
+                    self.send_update(update::Command::Install);
+                } else {
+                    open(self.hwnd, &format!("{}/latest", update::RELEASES_URL));
                 }
             }
             Change::Refresh => self.send(Command::Refresh),
@@ -786,6 +907,12 @@ fn device_line(d: &DeviceState) -> String {
     }
 }
 
+/// "Update to battray 0.5.0" for an installed copy, "Download battray 0.5.0" otherwise.
+pub fn update_label(version: &str, installed: bool) -> String {
+    let verb = if installed { "Update to" } else { "Download" };
+    format!("{verb} battray {version}")
+}
+
 /// Menu flag for a checkmark next to an item.
 fn checked(on: bool) -> u32 {
     if on { MF_CHECKED } else { 0 }
@@ -810,8 +937,13 @@ fn separator(menu: HMENU) {
 }
 
 fn open_path(hwnd: HWND, path: &Path) {
+    open(hwnd, &path.to_string_lossy());
+}
+
+/// Opens a file, folder or web address with its default program.
+fn open(hwnd: HWND, target: &str) {
     let verb = wide("open");
-    let file = wide(&path.to_string_lossy());
+    let file = wide(target);
     // SAFETY: all strings are null-terminated; `hwnd` is our window.
     unsafe {
         ShellExecuteW(

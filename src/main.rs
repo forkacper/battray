@@ -13,6 +13,7 @@ mod hid;
 mod icon;
 mod logger;
 mod tray;
+mod update;
 mod util;
 mod window;
 mod worker;

@@ -21,7 +21,8 @@ or any other vendor software.
 ## Features
 
 - **Super lightweight**: native Win32 in Rust, a single exe of about 260 KB, a few MB
-  of RAM, idle between polls. No installer, no runtime, no background services.
+  of RAM, idle between polls. No runtime, no background services, and the installer
+  is optional.
 - **One app for every brand**: shows all your wireless devices together, over
   2.4 GHz receivers, Bluetooth and USB.
 - **Your choice of tray display**: one icon with the lowest battery, one icon per
@@ -30,7 +31,8 @@ or any other vendor software.
   battray running in the tray.
 - **Colour-coded levels**: green, amber and red, blue while charging.
 - **Low battery alerts**, adjustable refresh interval and start with Windows.
-- **Private**: no network access, no telemetry, no account.
+- **Private**: no telemetry, no account. The only network access is a daily check
+  for a new version on GitHub, which can be turned off.
 
 ## Supported devices
 
@@ -49,12 +51,21 @@ See [DEVICES.md](DEVICES.md) for details and which devices are confirmed on real
 
 ## Install
 
-1. Download `battray.exe` from the [latest release](https://github.com/forkacper/battray/releases/latest).
-2. Run it. A small window lists your devices and settings, and the battery level
-   shows up in the tray. Close the window and battray keeps running there.
+1. Download `battray-setup.exe` from the [latest release](https://github.com/forkacper/battray/releases/latest)
+   and run it. It installs battray for your user only, without administrator rights.
+2. battray starts. A small window lists your devices and settings, and the battery
+   level shows up in the tray. Close the window and battray keeps running there.
 3. Optionally enable **Start with Windows**. battray then starts straight in the tray.
 
 Click the tray icon to open the window again, or right-click it for a quick menu.
+
+battray checks GitHub for a new version once a day. When one is out, it tells you
+in a notification; click it, or **Update** in the window or the tray menu, and
+battray installs the update and starts again. Turn off **Check for updates** to
+stop the check.
+
+Prefer no installer? Download `battray.exe` instead and run it from anywhere. It
+tells you about new versions too, but you replace the file yourself.
 
 Or with [Scoop](https://scoop.sh):
 

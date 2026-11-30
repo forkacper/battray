@@ -5,6 +5,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- `battray-setup.exe`, an installer that needs no administrator rights, adds battray
+  to the Start menu and to the list of installed apps, and removes it cleanly.
+- Update check: once a day battray asks GitHub for a new version and shows a
+  notification. An installed battray updates itself with one click; the portable
+  `battray.exe` opens the download page. **Check for updates** turns it off.
+
 ## [0.4.3] - 2026-11-27
 
 ### Added
