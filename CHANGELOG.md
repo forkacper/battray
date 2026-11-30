@@ -5,6 +5,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-11-30
+
 ### Fixed
 
 - battray no longer needs the Visual C++ Redistributable: on a Windows without it,
@@ -110,7 +112,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Sony DualSense and DualSense Edge over Bluetooth and USB.
 - Refresh interval, low battery alerts, start with Windows and a diagnostics report.
 
-[Unreleased]: https://github.com/forkacper/battray/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/forkacper/battray/compare/v0.5.1...HEAD
+[0.5.1]: https://github.com/forkacper/battray/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/forkacper/battray/compare/v0.4.3...v0.5.0
 [0.4.3]: https://github.com/forkacper/battray/compare/v0.4.2...v0.4.3
 [0.4.2]: https://github.com/forkacper/battray/compare/v0.4.1...v0.4.2
