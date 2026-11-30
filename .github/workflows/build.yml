@@ -37,10 +37,27 @@ jobs:
         shell: bash
         run: test "$(target/release/battray.exe --version)" = "battray $(cargo pkgid | sed 's/.*[#@]//')"
 
+      - name: Build installer
+        shell: pwsh
+        # A pinned Inno Setup, not whatever the runner image happens to have.
+        run: |
+          $inno = "$env:RUNNER_TEMP\inno"
+          Invoke-WebRequest https://github.com/jrsoftware/issrc/releases/download/is-6_7_4/innosetup-6.7.4.exe -OutFile "$env:RUNNER_TEMP\innosetup.exe"
+          Start-Process "$env:RUNNER_TEMP\innosetup.exe" -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/CURRENTUSER', "/DIR=$inno" -Wait
+          $version = (cargo pkgid) -replace '.*[#@]', ''
+          & "$inno\ISCC.exe" "/DAppVersion=$version" installer\battray.iss
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          # battray checks a downloaded installer against this file before running it.
+          $hash = (Get-FileHash installer\Output\battray-setup.exe -Algorithm SHA256).Hash.ToLower()
+          Set-Content installer\Output\battray-setup.exe.sha256 "$hash  battray-setup.exe" -Encoding ascii -NoNewline
+
       - uses: actions/upload-artifact@v7
         with:
           name: battray
-          path: target/release/battray.exe
+          path: |
+            target/release/battray.exe
+            installer/Output/battray-setup.exe
+            installer/Output/battray-setup.exe.sha256
 
       - name: Publish release
         if: startsWith(github.ref, 'refs/tags/v')
@@ -50,10 +67,10 @@ jobs:
         run: |
           tag="${{ github.ref_name }}"
           awk -v v="${tag#v}" '$0 ~ "^## \\[" v "\\]" { f = 1; next } /^## \[/ { f = 0 } f' CHANGELOG.md > notes.md
-          printf '\nDownload `battray.exe` below and run it. See the [README](https://github.com/forkacper/battray#readme) for details.\n' >> notes.md
+          printf '\nDownload `battray-setup.exe` below to install battray with automatic updates, or `battray.exe` to run it without installing. See the [README](https://github.com/forkacper/battray#readme) for details.\n' >> notes.md
           gh release create "$tag" --title "battray $tag" --notes-file notes.md || true
           gh release edit "$tag" --title "battray $tag" --notes-file notes.md
-          gh release upload "$tag" target/release/battray.exe --clobber
+          gh release upload "$tag" target/release/battray.exe installer/Output/battray-setup.exe installer/Output/battray-setup.exe.sha256 --clobber
         env:
           GH_TOKEN: ${{ github.token }}
 
