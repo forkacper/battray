@@ -36,9 +36,11 @@ use windows_sys::core::GUID;
 
 use crate::util::{from_wide, wide};
 
-/// `IOCTL_HID_GET_FEATURE` and `IOCTL_HID_SET_FEATURE` from hidclass.h (not exported by windows-sys).
+/// `IOCTL_HID_GET_FEATURE`, `IOCTL_HID_SET_FEATURE` and `IOCTL_HID_GET_INPUT_REPORT` from
+/// hidclass.h (not exported by windows-sys).
 const IOCTL_HID_GET_FEATURE: u32 = 0x000B_0192;
 const IOCTL_HID_SET_FEATURE: u32 = 0x000B_0191;
+const IOCTL_HID_GET_INPUT_REPORT: u32 = 0x000B_01A2;
 /// How long a write may take before it is cancelled.
 const WRITE_TIMEOUT: Duration = Duration::from_secs(1);
 
@@ -312,9 +314,41 @@ impl Device {
         Ok(read_any(&[self], timeout)?.into_iter().next())
     }
 
+    /// Sends `request` as an output report and reads input reports until `parse` accepts
+    /// one. Reports that queued up before the request are dropped first. `Ok(None)` means
+    /// no matching reply arrived within `timeout`.
+    pub fn exchange<T>(
+        &self,
+        request: &[u8],
+        timeout: Duration,
+        mut parse: impl FnMut(&[u8]) -> Option<T>,
+    ) -> io::Result<Option<T>> {
+        self.flush();
+        self.write(request)?;
+        let deadline = Instant::now() + timeout;
+        while let Some(left) = remaining(deadline) {
+            let Some(report) = self.read(left)? else {
+                break;
+            };
+            if let Some(value) = parse(&report) {
+                return Ok(Some(value));
+            }
+        }
+        Ok(None)
+    }
+
     /// Reads feature report `report_id`. The returned buffer starts with the report ID.
     pub fn get_feature(&self, report_id: u8) -> io::Result<Vec<u8>> {
-        let mut buf = vec![0u8; self.feature_len.max(1)];
+        self.get_report(IOCTL_HID_GET_FEATURE, self.feature_len, report_id)
+    }
+
+    /// Reads input report `report_id` on request, outside the stream of input reports.
+    pub fn get_input(&self, report_id: u8) -> io::Result<Vec<u8>> {
+        self.get_report(IOCTL_HID_GET_INPUT_REPORT, self.input_len, report_id)
+    }
+
+    fn get_report(&self, ioctl: u32, len: usize, report_id: u8) -> io::Result<Vec<u8>> {
+        let mut buf = vec![0u8; len.max(1)];
         buf[0] = report_id;
         let len = buf.len() as u32;
         let handle = self.handle.0;
@@ -325,7 +359,7 @@ impl Device {
             unsafe {
                 DeviceIoControl(
                     handle,
-                    IOCTL_HID_GET_FEATURE,
+                    ioctl,
                     ptr.cast(),
                     len,
                     ptr.cast(),
