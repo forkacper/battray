@@ -5,6 +5,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- SteelSeries wireless headsets (Arctis 1, 7, 7+, Nova 3P, 5, 7 and Nova Pro Wireless),
+  Aerox, Prime and Rival mice and Apex Pro Wireless keyboards, without SteelSeries GG.
+- Corsair wireless headsets (Void, HS70, HS80, Virtuoso, Void V2) and Slipstream mice and
+  keyboards, without iCUE. battray only reads the battery, so iCUE keeps the lighting.
+- HyperX wireless headsets (Cloud II, Cloud III, Cloud III S, Alpha, Alpha 2, Stinger 2
+  and 3, Flight S, MIX 2) and Pulsefire Haste, Haste 2 and Dart mice, without NGENUITY.
+
 ## [0.5.1] - 2026-11-30
 
 ### Fixed

@@ -4,11 +4,14 @@
 //! register it in [`providers`].
 
 mod bluetooth;
+mod corsair;
 mod hid_battery;
+mod hyperx;
 mod keychron;
 mod logitech;
 mod playstation;
 mod razer;
+mod steelseries;
 mod xinput;
 
 use std::path::Path;
@@ -67,6 +70,9 @@ pub fn providers(state_dir: &Path) -> Vec<Box<dyn Provider>> {
     vec![
         Box::new(logitech::Logitech::default()),
         Box::new(razer::Razer::default()),
+        Box::new(steelseries::SteelSeries::default()),
+        Box::new(corsair::Corsair::default()),
+        Box::new(hyperx::HyperX::default()),
         Box::new(keychron::Keychron::new(state_dir.join("keychron.tsv"))),
         Box::new(playstation::PlayStation::default()),
         Box::new(xinput::XInput),

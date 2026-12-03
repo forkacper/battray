@@ -12,9 +12,10 @@
 
 **Battery level of your wireless mouse, keyboard and controller in the Windows tray.**
 battray is a tiny, open source battery monitor for wireless peripherals: Logitech
-mice, keyboards and headsets, Razer mice and keyboards, Keychron keyboards, PlayStation DualSense and DualShock 4,
-Xbox controllers and Bluetooth devices, all in one place, without G HUB, Synapse, Steam
-or any other vendor software.
+mice, keyboards and headsets, Razer mice and keyboards, SteelSeries, Corsair and HyperX
+headsets and mice, Keychron keyboards, PlayStation DualSense and DualShock 4, Xbox
+controllers and Bluetooth devices, all in one place, without G HUB, Synapse, GG, iCUE,
+NGENUITY, Steam or any other vendor software.
 
 <img src="docs/tray.png" width="600" alt="battray tray icons: keyboard at 38 %, mouse at 54 %, controller at 71 % and charging">
 
@@ -41,6 +42,9 @@ or any other vendor software.
 | Logitech HID++ 2.0 mice and keyboards (G PRO X SUPERLIGHT, G502, MX Master and more) | Lightspeed, Unifying or Bolt receiver, USB |
 | Logitech G headsets (G733, G935, G PRO X Wireless, PRO X 2 LIGHTSPEED, G522 and more) | USB dongle |
 | Razer mice and keyboards (DeathAdder, Viper, Basilisk, BlackWidow and more) | HyperSpeed dongle, USB |
+| SteelSeries headsets (Arctis 1, 7, 7+, Nova 3P/5/7, Nova Pro Wireless), Aerox, Prime and Rival mice, Apex Pro Wireless keyboards | 2.4 GHz dongle or base station, USB |
+| Corsair headsets (Void, HS70, HS80, Virtuoso, Void V2), Slipstream mice and keyboards (Dark Core, M65, M75, Harpoon, K57, K70 and more) | Wireless receiver, USB |
+| HyperX headsets (Cloud II, Cloud III, Cloud III S, Alpha, Alpha 2, Stinger 2 and 3, Flight S, MIX 2) and Pulsefire Haste, Haste 2 and Dart mice | USB dongle, USB |
 | Sony DualSense, DualSense Edge, DualShock 4 | Bluetooth, USB, Sony wireless adapter |
 | Xbox controllers and other XInput gamepads | Xbox Wireless Adapter, Bluetooth |
 | Keychron wireless keyboards (K Max, Q Max, V Max and more) | 2.4 GHz dongle, Bluetooth, USB, with a [firmware patch](firmware/keychron) |

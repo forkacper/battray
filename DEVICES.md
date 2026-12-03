@@ -7,6 +7,20 @@
 | Logitech G headsets (G533, G633, G635, G733, G933, G935, G PRO and PRO X Wireless and more) | USB dongle | HID++ 2.0, feature 0x1F20 battery voltage | No |
 | Logitech centurion headsets (PRO X 2 LIGHTSPEED, PRO X 3 LIGHTSPEED, G522 and more) | USB dongle | Battery feature 0x0104 through the dongle's bridge | No |
 | Razer wireless mice (DeathAdder, Viper, Basilisk, Naga, Cobra, Pro Click and more) and keyboards (BlackWidow, DeathStalker and more) | HyperSpeed dongle, USB cable | Razer control protocol, battery command 0x07 0x80 | No |
+| SteelSeries Arctis 1 Wireless, Arctis 7X, 7P, Arctis 7 and Arctis Pro Wireless | 2.4 GHz dongle | Status request 0x06 0x12 or 0x06 0x18 | No |
+| SteelSeries Arctis 7+, Arctis Nova 7, Nova 5, Nova 3P/3X Wireless | 2.4 GHz dongle | Status request 0xB0 | No |
+| SteelSeries Arctis Nova Pro Wireless, Nova Pro Omni | Base station | Status request 0xB0 | No |
+| SteelSeries Aerox 3/5/9 Wireless, Prime Wireless, Prime Mini Wireless, Rival 3 Wireless, Rival 650 Wireless | 2.4 GHz dongle, USB cable | Battery request 0x92/0xD2 or 0xAA, as rivalcfg | No |
+| SteelSeries Apex Pro Mini Wireless, Apex Pro TKL Wireless | 2.4 GHz dongle, USB cable | Battery request 0x92/0xD2 | No |
+| Corsair Void, Void Pro, Void Elite Wireless, HS70 Wireless | USB dongle | Status report 0x64 | No |
+| Corsair Virtuoso, Virtuoso SE/XT/MAX, HS80 RGB/MAX Wireless, Void V2 Wireless | USB receiver | Bragi battery properties | No |
+| Corsair Slipstream mice and keyboards (Dark Core RGB Pro, Harpoon, Ironclaw, M55, M65, M75, Sabre, Scimitar, K57, K65 Plus, K70 Pro Mini, K70 Core TKL, K100 Air and more) | Slipstream receiver, USB cable | Bragi battery properties, read only | No |
+| Corsair Dark Core RGB (first model), K63 Wireless | USB receiver, USB cable | Feature report 0x0E 0x50, in steps of 25 % | No |
+| HyperX Cloud II Wireless, Cloud Stinger 2 Wireless, Cloud Flight S | USB dongle | HyperX status requests | No |
+| HyperX Cloud Alpha Wireless, Cloud III Wireless, Cloud II Core Wireless | USB dongle | HyperX status requests | No |
+| HyperX Cloud III S Wireless, Cloud Stinger 3 Wireless, Cloud MIX 2 | USB dongle | HyperX status requests | No |
+| HyperX Cloud Alpha 2 Wireless, Pulsefire Haste 2 Wireless, Haste 2 Core, Haste 2 Mini | USB dongle | NGENUITY battery request | No |
+| HyperX Pulsefire Dart, Pulsefire Haste Wireless | USB dongle, USB cable | Pulsefire battery request | No |
 | Sony DualSense, DualSense Edge, DualShock 4 | Bluetooth, USB, Sony wireless adapter | Status byte of the input report | No |
 | Xbox controllers and other XInput gamepads | Xbox Wireless Adapter, Bluetooth | XInput, coarse level (empty, low, medium, full) | No |
 | Keychron K3 Max | 2.4 GHz dongle, Bluetooth, USB cable | Raw HID query, needs the [firmware patch](firmware/keychron) | Yes |
@@ -26,6 +40,16 @@ with the diagnostics report from the tray menu (Save diagnostics report).
 - Keychron keyboards on stock firmware over the 2.4 GHz dongle: the stock firmware
   does not report the battery to the computer. Over Bluetooth they are covered by
   the Bluetooth row above.
+
+- SteelSeries Arctis 9, Arctis Pro Wireless (first model), Arctis GameBuds and Aerox 3
+  Wireless Gen 2: their protocol is not documented well enough yet.
+
+- Corsair HS55 Wireless and HS75 XB, and Slipstream receivers of the newer kind
+  (product IDs 2B1B and 2B42): no documented battery protocol yet.
+
+- HyperX Cloud Flight, Cloud Flight 2, Cloud Stinger Core Wireless and Cloud Core
+  Wireless DTS: they report only a battery voltage, or conflicting values. Over
+  Bluetooth, the Bluetooth row above covers HyperX devices.
 
 - Razer headsets on their 2.4 GHz dongle, unless the dongle speaks the same control
   protocol as Razer mice. Over Bluetooth they are covered by the Bluetooth row above.
