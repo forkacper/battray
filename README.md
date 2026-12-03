@@ -119,18 +119,7 @@ patched firmware from the release (`keychron-battray-firmware.zip`), see
 The exe is not code signed yet. Choose *More info* and *Run anyway*, or build it
 yourself with `cargo build --release`.
 
-## Code signing policy
-
-Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by
-[SignPath Foundation](https://signpath.org).
-
-Releases of `battray.exe` and `battray-setup.exe` are built from this repository by
-[GitHub Actions](.github/workflows/build.yml) and signed only after a manual approval.
-
-- Committers and reviewers: [Kacper Formas](https://github.com/forkacper)
-- Approvers: [Kacper Formas](https://github.com/forkacper)
-
-### Privacy
+## Privacy
 
 battray does not transfer any information to other networked systems, except for a
 check for a new version: once a day it asks the GitHub API for the latest release of

@@ -153,7 +153,7 @@ jobs:
         run: |
           tag="${{ github.ref_name }}"
           awk -v v="${tag#v}" '$0 ~ "^## \\[" v "\\]" { f = 1; next } /^## \[/ { f = 0 } f' CHANGELOG.md > notes.md
-          printf '\nDownload `battray-setup.exe` below to install battray with automatic updates, or `battray.exe` to run it without installing. See the [README](https://github.com/forkacper/battray#readme) for details and the [code signing policy](https://github.com/forkacper/battray#code-signing-policy).\n' >> notes.md
+          printf '\nDownload `battray-setup.exe` below to install battray with automatic updates, or `battray.exe` to run it without installing. See the [README](https://github.com/forkacper/battray#readme) for details.\n' >> notes.md
           gh release create "$tag" --title "battray $tag" --notes-file notes.md || true
           gh release edit "$tag" --title "battray $tag" --notes-file notes.md
           gh release upload "$tag" target/release/battray.exe installer/Output/battray-setup.exe installer/Output/battray-setup.exe.sha256 --clobber
