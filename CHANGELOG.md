@@ -5,14 +5,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-03
+
 ### Added
 
-- The installer asks whether battray may check GitHub for new versions.
-- `battray.exe` carries its product name and version in the file properties.
 - Time left on the current charge, estimated from how fast the device has been
   draining since it was last charged, in the window and the tray tooltip. The battery
   history is kept for 30 days in `%APPDATA%\battray\history.tsv`.
 - A chart of the last 7 days of battery level for the device selected in the window.
+- The installer asks whether battray may check GitHub for new versions.
+- `battray.exe` carries its product name and version in the file properties.
 
 ## [0.6.0] - 2026-12-03
 
@@ -132,7 +134,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Sony DualSense and DualSense Edge over Bluetooth and USB.
 - Refresh interval, low battery alerts, start with Windows and a diagnostics report.
 
-[Unreleased]: https://github.com/forkacper/battray/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/forkacper/battray/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/forkacper/battray/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/forkacper/battray/compare/v0.5.1...v0.6.0
 [0.5.1]: https://github.com/forkacper/battray/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/forkacper/battray/compare/v0.4.3...v0.5.0
