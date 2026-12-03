@@ -8,7 +8,7 @@ use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM};
 use windows_sys::Win32::Graphics::Gdi::{
     COLOR_WINDOW, CreateFontIndirectW, CreatePen, CreateSolidBrush, DT_CENTER, DT_LEFT,
     DT_NOPREFIX, DT_RIGHT, DT_SINGLELINE, DT_VCENTER, DeleteObject, DrawTextW, FillRect,
-    GetSysColorBrush, HBRUSH, HDC, HFONT, InvalidateRect, LineTo, MoveToEx, PS_SOLID,
+    GetSysColorBrush, HBRUSH, HDC, HFONT, InvalidateRect, LineTo, MoveToEx, PS_DASH, PS_SOLID,
     RDW_ALLCHILDREN, RDW_ERASE, RDW_FRAME, RDW_INVALIDATE, RedrawWindow, SelectObject, SetBkColor,
     SetBkMode, SetTextColor, TRANSPARENT,
 };
@@ -227,7 +227,12 @@ struct Row {
     history: Vec<Sample>,
     /// Whether the device answered in the latest poll, so its level still holds now.
     fresh: bool,
+    /// The current level and the estimated seconds until it reaches zero.
+    forecast: Option<(u8, u64)>,
 }
+
+/// How far ahead the chart draws the forecast.
+const FORECAST_SPAN: u64 = 3 * 24 * 3600;
 
 thread_local! {
     static STATE: RefCell<Option<State>> = const { RefCell::new(None) };
@@ -588,6 +593,10 @@ fn fill(hwnd: HWND, view: &View) {
             id: d.id.clone(),
             history: d.history.clone(),
             fresh: d.fresh,
+            forecast: d
+                .battery
+                .zip(d.time_left)
+                .map(|(b, left)| (b.percent, left.as_secs())),
         })
         .collect();
     let selected = STATE.with(|s| {
@@ -944,14 +953,15 @@ fn select_device(hwnd: HWND, index: i32) {
 
 /// Draws the battery level of the selected device over the last `CHART_SPAN`: a step
 /// line, green while discharging and blue while charging, with gridlines at 0, 50
-/// and 100 % and one per day.
+/// and 100 % and one per day. With a forecast, the chart continues `FORECAST_SPAN`
+/// into the future with a dashed line towards empty.
 fn draw_chart(draw: &DRAWITEMSTRUCT) {
     let dc = draw.hDC;
     let area = draw.rcItem;
     // SAFETY: plain query on our own control.
     let dpi = unsafe { GetDpiForWindow(draw.hwndItem) };
     let (palette, _, field) = palette();
-    let (font, history, fresh) = STATE.with(|s| {
+    let (font, history, fresh, forecast) = STATE.with(|s| {
         let state = s.try_borrow().ok();
         let state = state.as_ref().and_then(|s| s.as_ref());
         let font = state.map_or(ptr::null_mut(), |s| s.font);
@@ -963,6 +973,7 @@ fn draw_chart(draw: &DRAWITEMSTRUCT) {
             font,
             row.map(|r| r.history.clone()).unwrap_or_default(),
             row.is_some_and(|r| r.fresh),
+            row.and_then(|r| r.forecast),
         )
     });
     // SAFETY: `dc` is the control's device context for this paint; the field brush
@@ -985,15 +996,23 @@ fn draw_chart(draw: &DRAWITEMSTRUCT) {
         let now = history::now();
         let span = CHART_SPAN.as_secs();
         let start = now.saturating_sub(span);
-        let x_at = |time: u64| {
-            let offset = time.clamp(start, now) - start;
-            plot.left + (offset * (plot.right - plot.left) as u64 / span) as i32
+        let end = if forecast.is_some() {
+            now + FORECAST_SPAN
+        } else {
+            now
         };
-        let y_at = |percent: u8| plot.bottom - (plot.bottom - plot.top) * i32::from(percent) / 100;
+        let x_at = |time: u64| {
+            let offset = time.clamp(start, end) - start;
+            plot.left + (offset * (plot.right - plot.left) as u64 / (end - start)) as i32
+        };
+        let y_frac = |percent: f64| {
+            plot.bottom - (f64::from(plot.bottom - plot.top) * percent / 100.0) as i32
+        };
+        let y_at = |percent: u8| y_frac(f64::from(percent));
 
         let grid = CreatePen(PS_SOLID, 1, palette.grid);
         let old_pen = SelectObject(dc, grid);
-        for day in 0..=span / 86_400 {
+        for day in 0..=(end - start) / 86_400 {
             let x = x_at(start + day * 86_400);
             MoveToEx(dc, x, plot.top, ptr::null_mut());
             LineTo(dc, x, plot.bottom);
@@ -1017,7 +1036,18 @@ fn draw_chart(draw: &DRAWITEMSTRUCT) {
             bottom: area.bottom,
         };
         draw_text(dc, "7 days ago", &mut bottom, DT_LEFT);
-        draw_text(dc, "now", &mut bottom, DT_RIGHT);
+        if forecast.is_some() {
+            let x = x_at(now);
+            let mut at_now = RECT {
+                left: x - px(40, dpi),
+                right: x + px(40, dpi),
+                ..bottom
+            };
+            draw_text(dc, "now", &mut at_now, DT_CENTER);
+            draw_text(dc, "+3 days", &mut bottom, DT_RIGHT);
+        } else {
+            draw_text(dc, "now", &mut bottom, DT_RIGHT);
+        }
 
         if history.is_empty() {
             let mut rect = plot;
@@ -1045,9 +1075,21 @@ fn draw_chart(draw: &DRAWITEMSTRUCT) {
                 LineTo(dc, x_at(end), y_at(n.percent));
             }
         }
+        // Dashed pens are only drawn dashed at one pixel wide.
+        let dashed = CreatePen(PS_DASH, 1, palette.level(icon::GREEN));
+        if let Some((percent, left)) = forecast {
+            SelectObject(dc, dashed);
+            MoveToEx(dc, x_at(now), y_at(percent), ptr::null_mut());
+            if left <= FORECAST_SPAN {
+                LineTo(dc, x_at(now + left), y_at(0));
+            } else {
+                let remaining = 1.0 - FORECAST_SPAN as f64 / left as f64;
+                LineTo(dc, x_at(end), y_frac(f64::from(percent) * remaining));
+            }
+        }
         SelectObject(dc, old_pen);
         SelectObject(dc, old_font);
-        for pen in [grid, discharging, charging] {
+        for pen in [grid, discharging, charging, dashed] {
             DeleteObject(pen);
         }
     }

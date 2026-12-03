@@ -9,6 +9,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - Dark mode: the settings window, the history chart and the tray menu follow the
   Windows app mode and switch along with it.
+- The history chart shows the forecast as a dashed line towards empty, up to 3 days
+  ahead.
 
 ## [0.7.0] - 2026-12-03
 
