@@ -1,4 +1,4 @@
-; Inno Setup script for battray-setup.exe, a per-user installer that needs no
+﻿; Inno Setup script for battray-setup.exe, a per-user installer that needs no
 ; administrator rights. Built by CI:
 ;   iscc /DAppVersion=0.5.0 /DExePath=..\target\release\battray.exe installer\battray.iss
 ;
@@ -44,10 +44,31 @@ Compression=lzma2
 SolidCompression=yes
 OutputDir=Output
 OutputBaseFilename=battray-setup
+ShowLanguageDialog=auto
+
+; The wizard follows the Windows display language, like battray itself.
+[Languages]
+Name: "en"; MessagesFile: "compiler:Default.isl"
+Name: "pl"; MessagesFile: "compiler:Languages\Polish.isl"
+Name: "de"; MessagesFile: "compiler:Languages\German.isl"
+Name: "fr"; MessagesFile: "compiler:Languages\French.isl"
+Name: "es"; MessagesFile: "compiler:Languages\Spanish.isl"
+
+[CustomMessages]
+en.CheckUpdates=Check GitHub once a day for a new version of battray
+en.UpdatesGroup=Updates:
+pl.CheckUpdates=Sprawdzaj raz dziennie na GitHubie, czy jest nowa wersja battray
+pl.UpdatesGroup=Aktualizacje:
+de.CheckUpdates=Einmal täglich auf GitHub nach einer neuen Version von battray suchen
+de.UpdatesGroup=Updates:
+fr.CheckUpdates=Rechercher une nouvelle version de battray sur GitHub une fois par jour
+fr.UpdatesGroup=Mises à jour :
+es.CheckUpdates=Buscar una nueva versión de battray en GitHub una vez al día
+es.UpdatesGroup=Actualizaciones:
 
 [Tasks]
 Name: desktopicon; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
-Name: checkupdates; Description: "Check GitHub once a day for a new version of battray"; GroupDescription: "Updates:"
+Name: checkupdates; Description: "{cm:CheckUpdates}"; GroupDescription: "{cm:UpdatesGroup}"
 
 [Files]
 Source: "{#ExePath}"; DestDir: "{app}"; Flags: ignoreversion

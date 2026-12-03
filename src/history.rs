@@ -192,18 +192,6 @@ fn time_left(samples: &[Sample]) -> Option<u64> {
     Some(u64::from(low) * span / u64::from(drop))
 }
 
-/// "under an hour", "about 5 hours", "about 3 days".
-pub fn describe(left: Duration) -> String {
-    let hours = left.as_secs() / 3600;
-    match hours {
-        0 => "under an hour".to_owned(),
-        1 => "about an hour".to_owned(),
-        h if h < 48 => format!("about {h} hours"),
-        h if h < 24 * 60 => format!("about {} days", (h + 12) / 24),
-        _ => "over 2 months".to_owned(),
-    }
-}
-
 fn format_line(id: &str, s: &Sample) -> String {
     let state = match s.charging {
         ChargeState::Discharging => 'd',
@@ -336,15 +324,5 @@ mod tests {
         let short = [d(0, 80), d(0, 79), d(0, 78)];
         assert_eq!(time_left(&short), None);
         assert_eq!(time_left(&[]), None);
-    }
-
-    #[test]
-    fn descriptions() {
-        let h = |n| Duration::from_secs(n * HOUR);
-        assert_eq!(describe(Duration::from_secs(1800)), "under an hour");
-        assert_eq!(describe(h(1)), "about an hour");
-        assert_eq!(describe(h(30)), "about 30 hours");
-        assert_eq!(describe(h(60)), "about 3 days");
-        assert_eq!(describe(h(24 * 61)), "over 2 months");
     }
 }

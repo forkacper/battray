@@ -45,11 +45,12 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
 };
 use windows_sys::core::{PCWSTR, w};
 
-use crate::config::{self, Config, INTERVAL_CHOICES, TrayMode};
+use crate::config::{Config, INTERVAL_CHOICES, TrayMode};
 use crate::devices::ChargeState;
 use crate::history::{self, Sample};
 use crate::icon::{self, Rgb};
 use crate::log;
+use crate::text::{self, Text, tr, trf};
 use crate::theme::{self, Palette};
 use crate::tray::{self, Change};
 use crate::update::Status;
@@ -79,7 +80,11 @@ const CLIENT_W: i32 = 420;
 const CLIENT_H: i32 = 568;
 const STYLE: u32 = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX;
 /// Widths of the Device, Battery and Status columns.
-const COLUMNS: [(&str, i32); 3] = [("Device", 196), ("Battery", 64), ("Status", 120)];
+const COLUMNS: [(Text, i32); 3] = [
+    (Text::ColumnDevice, 180),
+    (Text::ColumnBattery, 64),
+    (Text::ColumnStatus, 136),
+];
 const THRESHOLD_RANGE: (u8, u8) = (1, 99);
 
 /// One child control: identity, window class, initial text, style and position.
@@ -111,7 +116,7 @@ fn controls() -> [Control; 19] {
     let push = BS_PUSHBUTTON as u32 | WS_TABSTOP;
     let dropdown = CBS_DROPDOWNLIST as u32 | WS_TABSTOP | WS_VSCROLL;
     [
-        c(0, label, "Devices", 0, [16, 12, 388, 20]),
+        c(0, label, tr(Text::Devices), 0, [16, 12, 388, 20]),
         Control {
             ex_style: WS_EX_CLIENTEDGE,
             ..c(
@@ -126,14 +131,14 @@ fn controls() -> [Control; 19] {
             ex_style: WS_EX_CLIENTEDGE,
             ..c(IDC_CHART, label, "", SS_OWNERDRAW, [16, 172, 388, 120])
         },
-        c(0, label, "Tray shows", 0, [16, 308, 120, 20]),
+        c(0, label, tr(Text::TrayShows), 0, [16, 308, 120, 20]),
         c(IDC_MODE, combo, "", dropdown, [140, 304, 264, 240]),
-        c(0, label, "Refresh every", 0, [16, 342, 120, 20]),
+        c(0, label, tr(Text::RefreshEvery), 0, [16, 342, 120, 20]),
         c(IDC_INTERVAL, combo, "", dropdown, [140, 338, 264, 240]),
         c(
             IDC_NOTIFY,
             button,
-            "Low battery alert at",
+            tr(Text::LowAlertAt),
             check,
             [16, 374, 178, 24],
         ),
@@ -158,36 +163,48 @@ fn controls() -> [Control; 19] {
         c(
             IDC_AUTOSTART,
             button,
-            "Start with Windows",
+            tr(Text::StartWithWindows),
             check,
             [16, 406, 388, 24],
         ),
         c(
             IDC_CHECK_UPDATES,
             button,
-            "Check for updates",
+            tr(Text::CheckForUpdates),
             check,
             [16, 438, 216, 24],
         ),
         // Shown only while a newer version is available.
         c(IDC_UPDATE, button, "", push, [240, 434, 164, 30]),
-        c(IDC_REFRESH, button, "Refresh now", push, [16, 480, 124, 30]),
+        c(
+            IDC_REFRESH,
+            button,
+            tr(Text::RefreshNow),
+            push,
+            [16, 480, 124, 30],
+        ),
         c(
             IDC_DIAGNOSTICS,
             button,
-            "Save diagnostics",
+            tr(Text::SaveDiagnostics),
             push,
             [148, 480, 124, 30],
         ),
         c(
             IDC_FOLDER,
             button,
-            "Open data folder",
+            tr(Text::OpenDataFolder),
             push,
             [280, 480, 124, 30],
         ),
         c(IDC_HINT, label, "", 0, [16, 530, 276, 20]),
-        c(IDC_EXIT, button, "Exit battray", push, [300, 524, 104, 30]),
+        c(
+            IDC_EXIT,
+            button,
+            tr(Text::ExitBattray),
+            push,
+            [300, 524, 104, 30],
+        ),
     ]
 }
 
@@ -403,7 +420,7 @@ fn init_controls(hwnd: HWND) {
     let ex = (LVS_EX_FULLROWSELECT | LVS_EX_DOUBLEBUFFER) as isize;
     send(list, LVM_SETEXTENDEDLISTVIEWSTYLE, ex as usize, ex);
     for (i, (title, width)) in COLUMNS.iter().enumerate() {
-        let mut text = wide(title);
+        let mut text = wide(tr(*title));
         let column = LVCOLUMNW {
             mask: LVCF_TEXT | LVCF_WIDTH,
             cx: *width,
@@ -415,7 +432,7 @@ fn init_controls(hwnd: HWND) {
     }
     let interval = item(hwnd, IDC_INTERVAL);
     for secs in INTERVAL_CHOICES {
-        add_string(interval, &config::interval_label(secs));
+        add_string(interval, &text::interval(secs));
     }
     let updown = item(hwnd, IDC_UPDOWN);
     let (min, max) = THRESHOLD_RANGE;
@@ -521,9 +538,9 @@ fn fill(hwnd: HWND, view: &View) {
     let mut colors = Vec::new();
     if view.devices.is_empty() {
         let text = if view.polled {
-            "No supported devices found"
+            tr(Text::NoDevices)
         } else {
-            "Searching for devices…"
+            tr(Text::Searching)
         };
         insert_row(list, 0, [text, "", ""]);
         colors.push(icon::GRAY);
@@ -540,16 +557,16 @@ fn fill(hwnd: HWND, view: &View) {
     let mode = item(hwnd, IDC_MODE);
     send(mode, CB_RESETCONTENT, 0, 0);
     let mut modes = vec![TrayMode::Lowest, TrayMode::PerDevice];
-    add_string(mode, "Lowest battery");
-    add_string(mode, "Each device separately");
+    add_string(mode, tr(Text::LowestBattery));
+    add_string(mode, tr(Text::EachDevice));
     for d in view.devices {
-        add_string(mode, &format!("Only {}", d.name));
+        add_string(mode, &trf(Text::OnlyDevice, &[&d.name]));
         modes.push(TrayMode::Single(d.id.clone()));
     }
     if let TrayMode::Single(id) = &view.config.mode
         && !view.devices.iter().any(|d| &d.id == id)
     {
-        add_string(mode, "Only the selected device (not connected)");
+        add_string(mode, tr(Text::OnlyMissing));
         modes.push(view.config.mode.clone());
     }
     let selected = modes.iter().position(|m| *m == view.config.mode);
@@ -638,25 +655,22 @@ fn fill_update(hwnd: HWND, view: &View) {
     let button = item(hwnd, IDC_UPDATE);
     let (hint, label, enabled) = match view.update {
         Status::Available(v) => (
-            format!("battray {v} is available"),
+            trf(Text::Available, &[v]),
             Some(tray::update_label(v, view.installed)),
             true,
         ),
         Status::Failed(v) => (
-            format!("Update to {v} failed, try again"),
+            trf(Text::UpdateFailedRetry, &[v]),
             Some(tray::update_label(v, view.installed)),
             true,
         ),
         Status::Downloading(v) => (
-            format!("Downloading battray {v}…"),
-            Some("Downloading…".to_owned()),
+            trf(Text::Downloading, &[v]),
+            Some(tr(Text::DownloadingShort).to_owned()),
             false,
         ),
         Status::UpToDate | Status::Installing => (
-            format!(
-                "battray {} · closing keeps it in the tray",
-                env!("CARGO_PKG_VERSION")
-            ),
+            trf(Text::RunsInBackground, &[&env!("CARGO_PKG_VERSION")]),
             None,
             false,
         ),
@@ -674,16 +688,12 @@ fn fill_update(hwnd: HWND, view: &View) {
 
 fn status(d: &DeviceState) -> String {
     match (d.battery, d.fresh) {
-        (None, _) => "Unavailable".to_owned(),
-        (Some(_), false) => "Asleep, last known".to_owned(),
+        (None, _) => tr(Text::Unavailable).to_owned(),
+        (Some(_), false) => tr(Text::Asleep).to_owned(),
         (Some(b), true) => match (b.charging, d.time_left) {
-            (ChargeState::Charging, _) => "Charging".to_owned(),
-            (ChargeState::Full, _) => "Full".to_owned(),
-            (_, Some(left)) => {
-                let mut text = format!("{} left", history::describe(left));
-                text[..1].make_ascii_uppercase();
-                text
-            }
+            (ChargeState::Charging, _) => tr(Text::Charging).to_owned(),
+            (ChargeState::Full, _) => tr(Text::Full).to_owned(),
+            (_, Some(left)) => text::capitalize(&text::time_left(left)),
             (ChargeState::Discharging | ChargeState::Unknown, None) => String::new(),
         },
     }
@@ -1035,7 +1045,7 @@ fn draw_chart(draw: &DRAWITEMSTRUCT) {
             right: plot.right,
             bottom: area.bottom,
         };
-        draw_text(dc, "7 days ago", &mut bottom, DT_LEFT);
+        draw_text(dc, tr(Text::WeekAgo), &mut bottom, DT_LEFT);
         if forecast.is_some() {
             let x = x_at(now);
             let mut at_now = RECT {
@@ -1043,15 +1053,15 @@ fn draw_chart(draw: &DRAWITEMSTRUCT) {
                 right: x + px(40, dpi),
                 ..bottom
             };
-            draw_text(dc, "now", &mut at_now, DT_CENTER);
-            draw_text(dc, "+3 days", &mut bottom, DT_RIGHT);
+            draw_text(dc, tr(Text::Now), &mut at_now, DT_CENTER);
+            draw_text(dc, tr(Text::InThreeDays), &mut bottom, DT_RIGHT);
         } else {
-            draw_text(dc, "now", &mut bottom, DT_RIGHT);
+            draw_text(dc, tr(Text::Now), &mut bottom, DT_RIGHT);
         }
 
         if history.is_empty() {
             let mut rect = plot;
-            draw_text(dc, "No battery history yet", &mut rect, DT_CENTER);
+            draw_text(dc, tr(Text::NoHistory), &mut rect, DT_CENTER);
         }
         let width = px(2, dpi);
         let discharging = CreatePen(PS_SOLID, width, palette.level(icon::GREEN));
