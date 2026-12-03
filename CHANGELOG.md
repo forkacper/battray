@@ -9,6 +9,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - Dark mode: the settings window, the history chart and the tray menu follow the
   Windows app mode and switch along with it.
+- `devices.json` in the data folder, rewritten after every refresh, and `battray --json`,
+  which prints it, for widgets and scripts.
 - battray and its installer speak Polish, German, French and Spanish besides English,
   following the Windows display language.
 - The history chart shows the forecast as a dashed line towards empty, up to 3 days

@@ -41,11 +41,25 @@ pub struct History {
     tracks: HashMap<String, Vec<Sample>>,
     /// When each device last answered while this process has been running.
     last_seen: HashMap<String, u64>,
+    /// Whether new samples are written to the file.
+    persist: bool,
 }
 
 impl History {
     /// Loads the history and drops samples past the retention period.
     pub fn load(path: PathBuf) -> Self {
+        let history = Self::read(path, true);
+        history.rewrite();
+        history
+    }
+
+    /// Loads the history without ever writing to the file, for a one-off poll while
+    /// another battray may own it.
+    pub fn load_read_only(path: PathBuf) -> Self {
+        Self::read(path, false)
+    }
+
+    fn read(path: PathBuf, persist: bool) -> Self {
         let mut tracks: HashMap<String, Vec<Sample>> = HashMap::new();
         let cutoff = now().saturating_sub(RETENTION);
         if let Ok(text) = fs::read_to_string(&path) {
@@ -58,13 +72,12 @@ impl History {
         for samples in tracks.values_mut() {
             samples.sort_by_key(|s| s.time);
         }
-        let history = Self {
+        Self {
             path,
             tracks,
             last_seen: HashMap::new(),
-        };
-        history.rewrite();
-        history
+            persist,
+        }
     }
 
     /// Records a battery reading from a device that just answered.
@@ -93,7 +106,9 @@ impl History {
             .take_while(|s| s.time < time.saturating_sub(RETENTION))
             .count();
         samples.drain(..expired);
-        self.append(id, &sample);
+        if self.persist {
+            self.append(id, &sample);
+        }
     }
 
     /// Estimated time until the device runs flat, if it is discharging and enough

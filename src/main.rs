@@ -12,6 +12,7 @@ mod devnode;
 mod hid;
 mod history;
 mod icon;
+mod json;
 mod logger;
 mod text;
 mod theme;
@@ -23,20 +24,28 @@ mod worker;
 
 use std::io::Write as _;
 
-use windows_sys::Win32::Foundation::{ERROR_ALREADY_EXISTS, GetLastError};
+use windows_sys::Win32::Foundation::{CloseHandle, ERROR_ALREADY_EXISTS, GetLastError};
 use windows_sys::Win32::System::Console::{ATTACH_PARENT_PROCESS, AttachConsole};
-use windows_sys::Win32::System::Threading::CreateMutexW;
+use windows_sys::Win32::System::Threading::{
+    CreateMutexW, OpenMutexW, SYNCHRONIZATION_SYNCHRONIZE,
+};
 use windows_sys::Win32::UI::HiDpi::{
     DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, SetProcessDpiAwarenessContext,
 };
+
+const INSTANCE_MUTEX: &str = "Local\\battray-single-instance";
 
 fn main() {
     if std::env::args().skip(1).any(|a| a == "--version") {
         print_version();
         return;
     }
+    if std::env::args().skip(1).any(|a| a == "--json") {
+        print_json();
+        return;
+    }
     let in_tray = std::env::args().skip(1).any(|a| a == config::TRAY_FLAG);
-    let name = util::wide("Local\\battray-single-instance");
+    let name = util::wide(INSTANCE_MUTEX);
     // SAFETY: `name` is null-terminated. The mutex handle is intentionally kept open
     // for the lifetime of the process.
     let mutex = unsafe { CreateMutexW(std::ptr::null(), 0, name.as_ptr()) };
@@ -66,4 +75,24 @@ fn print_version() {
     unsafe { AttachConsole(ATTACH_PARENT_PROCESS) };
     // Without a console the write fails, and there is nobody to tell.
     let _ = writeln!(std::io::stdout(), "battray {}", env!("CARGO_PKG_VERSION"));
+}
+
+/// Prints the devices as JSON. A running battray already keeps `devices.json` up to
+/// date, so that is printed as is; otherwise the devices are polled once.
+fn print_json() {
+    // SAFETY: as in `print_version`.
+    unsafe { AttachConsole(ATTACH_PARENT_PROCESS) };
+    let data_dir = config::data_dir();
+    let name = util::wide(INSTANCE_MUTEX);
+    // SAFETY: `name` is null-terminated; the handle is closed right away.
+    let running = unsafe {
+        let mutex = OpenMutexW(SYNCHRONIZATION_SYNCHRONIZE, 0, name.as_ptr());
+        !mutex.is_null() && CloseHandle(mutex) != 0
+    };
+    let saved = running
+        .then(|| std::fs::read_to_string(data_dir.join("devices.json")).ok())
+        .flatten();
+    let text = saved.unwrap_or_else(|| json::render(&worker::poll_once(&data_dir), history::now()));
+    // Without a console or pipe the write fails, and there is nobody to tell.
+    let _ = write!(std::io::stdout(), "{text}");
 }
