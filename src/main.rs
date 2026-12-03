@@ -10,6 +10,7 @@ mod config;
 mod devices;
 mod devnode;
 mod hid;
+mod history;
 mod icon;
 mod logger;
 mod tray;

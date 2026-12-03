@@ -9,6 +9,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - The installer asks whether battray may check GitHub for new versions.
 - `battray.exe` carries its product name and version in the file properties.
+- Time left on the current charge, estimated from how fast the device has been
+  draining since it was last charged, in the window and the tray tooltip. The battery
+  history is kept for 30 days in `%APPDATA%\battray\history.tsv`.
 
 ## [0.6.0] - 2026-12-03
 

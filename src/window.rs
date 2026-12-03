@@ -41,6 +41,7 @@ use windows_sys::core::{PCWSTR, w};
 
 use crate::config::{self, Config, INTERVAL_CHOICES, TrayMode};
 use crate::devices::ChargeState;
+use crate::history;
 use crate::icon::{self, Rgb};
 use crate::log;
 use crate::tray::{self, Change};
@@ -492,7 +493,7 @@ fn fill(hwnd: HWND, view: &View) {
             .battery
             .map(|b| format!("{}%", b.percent))
             .unwrap_or_default();
-        insert_row(list, i, [&d.name, &level, status(d)]);
+        insert_row(list, i, [&d.name, &level, &status(d)]);
         colors.push(text_color(tray::level_color(d, threshold)));
     }
 
@@ -592,14 +593,19 @@ fn fill_update(hwnd: HWND, view: &View) {
     }
 }
 
-fn status(d: &DeviceState) -> &'static str {
+fn status(d: &DeviceState) -> String {
     match (d.battery, d.fresh) {
-        (None, _) => "Unavailable",
-        (Some(_), false) => "Asleep, last known",
-        (Some(b), true) => match b.charging {
-            ChargeState::Charging => "Charging",
-            ChargeState::Full => "Full",
-            ChargeState::Discharging | ChargeState::Unknown => "",
+        (None, _) => "Unavailable".to_owned(),
+        (Some(_), false) => "Asleep, last known".to_owned(),
+        (Some(b), true) => match (b.charging, d.time_left) {
+            (ChargeState::Charging, _) => "Charging".to_owned(),
+            (ChargeState::Full, _) => "Full".to_owned(),
+            (_, Some(left)) => {
+                let mut text = format!("{} left", history::describe(left));
+                text[..1].make_ascii_uppercase();
+                text
+            }
+            (ChargeState::Discharging | ChargeState::Unknown, None) => String::new(),
         },
     }
 }

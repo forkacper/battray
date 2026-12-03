@@ -35,6 +35,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
 use crate::config::{self, Config, INTERVAL_CHOICES, TrayMode};
 use crate::devices::ChargeState;
 use crate::hid;
+use crate::history;
 use crate::icon::{self, Rgb};
 use crate::log;
 use crate::update::{self, Status};
@@ -897,10 +898,11 @@ fn device_line(d: &DeviceState) -> String {
         (None, _) => format!("{}: unavailable", d.name),
         (Some(b), false) => format!("{}: {}% (asleep, last known)", d.name, b.percent),
         (Some(b), true) => {
-            let state = match b.charging {
-                ChargeState::Charging => " (charging)",
-                ChargeState::Full => " (full)",
-                ChargeState::Discharging | ChargeState::Unknown => "",
+            let state = match (b.charging, d.time_left) {
+                (ChargeState::Charging, _) => " (charging)".to_owned(),
+                (ChargeState::Full, _) => " (full)".to_owned(),
+                (_, Some(left)) => format!(", {} left", history::describe(left)),
+                (ChargeState::Discharging | ChargeState::Unknown, None) => String::new(),
             };
             format!("{}: {}%{state}", d.name, b.percent)
         }

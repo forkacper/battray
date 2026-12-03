@@ -31,6 +31,8 @@ NGENUITY, Steam or any other vendor software.
 - **Small settings window**: all devices and settings in one place. Closing it keeps
   battray running in the tray.
 - **Colour-coded levels**: green, amber and red, blue while charging.
+- **Time left**: battray learns how fast each device drains and shows how long the
+  current charge will last, in the window and the tray tooltip.
 - **Low battery alerts**, adjustable refresh interval and start with Windows.
 - **Private**: no telemetry, no account. The only network access is a daily check
   for a new version on GitHub, which can be turned off in the installer or in the app.
@@ -78,7 +80,8 @@ scoop bucket add battray https://github.com/forkacper/battray
 scoop install battray
 ```
 
-Requires Windows 10 or 11. Settings and logs are kept in `%APPDATA%\battray`.
+Requires Windows 10 or 11. Settings, logs and the battery history are kept in
+`%APPDATA%\battray`.
 
 ## Device not working?
 

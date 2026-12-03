@@ -12,6 +12,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::PostMessageW;
 
 use crate::devices::{self, Battery, Provider, Reading};
 use crate::hid;
+use crate::history::History;
 use crate::log;
 
 /// Device arrival is noisy (one event per collection) and drivers need a moment
@@ -34,6 +35,8 @@ pub struct DeviceState {
     pub battery: Option<Battery>,
     /// Whether `battery` was read during the latest poll.
     pub fresh: bool,
+    /// Estimated time until the battery runs flat, while it is discharging.
+    pub time_left: Option<Duration>,
 }
 
 pub type Shared = Arc<Mutex<Vec<DeviceState>>>;
@@ -77,6 +80,7 @@ fn run(
 ) {
     let mut providers = devices::providers(state_dir);
     let mut last_known: HashMap<String, Battery> = HashMap::new();
+    let mut history = History::load(state_dir.join("history.tsv"));
     let mut wait = Duration::ZERO;
     loop {
         match rx.recv_timeout(wait) {
@@ -99,7 +103,7 @@ fn run(
             }
             Err(RecvTimeoutError::Disconnected) => return,
         }
-        let states = poll(&mut providers, &mut last_known);
+        let states = poll(&mut providers, &mut last_known, &mut history);
         *shared.lock().unwrap_or_else(PoisonError::into_inner) = states;
         notify.post(notify.updated_msg);
         wait = interval;
@@ -121,6 +125,7 @@ fn settle(rx: &Receiver<Command>, interval: &mut Duration) {
 fn poll(
     providers: &mut [Box<dyn Provider>],
     last_known: &mut HashMap<String, Battery>,
+    history: &mut History,
 ) -> Vec<DeviceState> {
     let started = Instant::now();
     let hid = hid::enumerate();
@@ -134,10 +139,16 @@ fn poll(
             let fresh = r.battery.is_some();
             if let Some(b) = r.battery {
                 last_known.insert(r.id.clone(), b);
+                history.record(&r.id, b);
             }
             DeviceState {
                 battery: r.battery.or_else(|| last_known.get(&r.id).copied()),
                 fresh,
+                time_left: if fresh {
+                    history.time_left(&r.id)
+                } else {
+                    None
+                },
                 id: r.id,
                 name: r.name,
             }
