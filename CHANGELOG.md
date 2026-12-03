@@ -12,6 +12,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Time left on the current charge, estimated from how fast the device has been
   draining since it was last charged, in the window and the tray tooltip. The battery
   history is kept for 30 days in `%APPDATA%\battray\history.tsv`.
+- A chart of the last 7 days of battery level for the device selected in the window.
 
 ## [0.6.0] - 2026-12-03
 

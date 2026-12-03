@@ -31,8 +31,8 @@ NGENUITY, Steam or any other vendor software.
 - **Small settings window**: all devices and settings in one place. Closing it keeps
   battray running in the tray.
 - **Colour-coded levels**: green, amber and red, blue while charging.
-- **Time left**: battray learns how fast each device drains and shows how long the
-  current charge will last, in the window and the tray tooltip.
+- **Time left and history**: battray learns how fast each device drains, shows how
+  long the current charge will last, and charts the last 7 days in the window.
 - **Low battery alerts**, adjustable refresh interval and start with Windows.
 - **Private**: no telemetry, no account. The only network access is a daily check
   for a new version on GitHub, which can be turned off in the installer or in the app.

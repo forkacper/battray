@@ -102,6 +102,16 @@ impl History {
         time_left(self.tracks.get(id)?).map(Duration::from_secs)
     }
 
+    /// Samples since `since`, led by the last one before it, which gives the level
+    /// at `since`.
+    pub fn recent(&self, id: &str, since: u64) -> Vec<Sample> {
+        let Some(samples) = self.tracks.get(id) else {
+            return Vec::new();
+        };
+        let first = samples.partition_point(|s| s.time < since);
+        samples[first.saturating_sub(1)..].to_vec()
+    }
+
     fn append(&self, id: &str, sample: &Sample) {
         let result = OpenOptions::new()
             .create(true)
@@ -127,7 +137,8 @@ impl History {
     }
 }
 
-fn now() -> u64 {
+/// Unix seconds.
+pub fn now() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |d| d.as_secs())

@@ -12,7 +12,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::PostMessageW;
 
 use crate::devices::{self, Battery, Provider, Reading};
 use crate::hid;
-use crate::history::History;
+use crate::history::{self, History, Sample};
 use crate::log;
 
 /// Device arrival is noisy (one event per collection) and drivers need a moment
@@ -37,7 +37,12 @@ pub struct DeviceState {
     pub fresh: bool,
     /// Estimated time until the battery runs flat, while it is discharging.
     pub time_left: Option<Duration>,
+    /// Battery samples for the history chart, covering `CHART_SPAN`.
+    pub history: Vec<Sample>,
 }
+
+/// How far back the history chart goes.
+pub const CHART_SPAN: Duration = Duration::from_secs(7 * 24 * 3600);
 
 pub type Shared = Arc<Mutex<Vec<DeviceState>>>;
 
@@ -128,6 +133,7 @@ fn poll(
     history: &mut History,
 ) -> Vec<DeviceState> {
     let started = Instant::now();
+    let since = history::now().saturating_sub(CHART_SPAN.as_secs());
     let hid = hid::enumerate();
     let mut readings: Vec<Reading> = Vec::new();
     for provider in providers.iter_mut() {
@@ -149,6 +155,7 @@ fn poll(
                 } else {
                     None
                 },
+                history: history.recent(&r.id, since),
                 id: r.id,
                 name: r.name,
             }

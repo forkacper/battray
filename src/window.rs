@@ -6,19 +6,22 @@ use std::ptr;
 
 use windows_sys::Win32::Foundation::{COLORREF, HWND, LPARAM, LRESULT, RECT, WPARAM};
 use windows_sys::Win32::Graphics::Gdi::{
-    COLOR_GRAYTEXT, COLOR_WINDOW, COLOR_WINDOWTEXT, CreateFontIndirectW, DeleteObject, GetSysColor,
-    GetSysColorBrush, HDC, HFONT, SetBkMode, SetTextColor, TRANSPARENT,
+    COLOR_GRAYTEXT, COLOR_WINDOW, COLOR_WINDOWTEXT, CreateFontIndirectW, CreatePen, DT_CENTER,
+    DT_LEFT, DT_NOPREFIX, DT_RIGHT, DT_SINGLELINE, DT_VCENTER, DeleteObject, DrawTextW, FillRect,
+    GetSysColor, GetSysColorBrush, HDC, HFONT, InvalidateRect, LineTo, MoveToEx, PS_SOLID,
+    SelectObject, SetBkMode, SetTextColor, TRANSPARENT,
 };
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows_sys::Win32::UI::Controls::{
     BST_CHECKED, CDDS_ITEMPREPAINT, CDDS_PREPAINT, CDDS_SUBITEM, CDRF_DODEFAULT,
-    CDRF_NOTIFYITEMDRAW, CDRF_NOTIFYSUBITEMDRAW, ICC_LISTVIEW_CLASSES, ICC_STANDARD_CLASSES,
-    ICC_UPDOWN_CLASS, INITCOMMONCONTROLSEX, InitCommonControlsEx, LVCF_TEXT, LVCF_WIDTH, LVCOLUMNW,
-    LVIF_TEXT, LVITEMW, LVM_DELETEALLITEMS, LVM_INSERTCOLUMNW, LVM_INSERTITEMW, LVM_SETCOLUMNWIDTH,
-    LVM_SETEXTENDEDLISTVIEWSTYLE, LVM_SETITEMTEXTW, LVS_EX_DOUBLEBUFFER, LVS_EX_FULLROWSELECT,
-    LVS_NOSORTHEADER, LVS_REPORT, LVS_SINGLESEL, NM_CUSTOMDRAW, NMHDR, NMLVCUSTOMDRAW,
-    UDM_SETBUDDY, UDM_SETPOS32, UDM_SETRANGE32, UDS_ALIGNRIGHT, UDS_ARROWKEYS, UDS_NOTHOUSANDS,
-    UDS_SETBUDDYINT, UPDOWN_CLASSW, WC_LISTVIEWW,
+    CDRF_NOTIFYITEMDRAW, CDRF_NOTIFYSUBITEMDRAW, DRAWITEMSTRUCT, ICC_LISTVIEW_CLASSES,
+    ICC_STANDARD_CLASSES, ICC_UPDOWN_CLASS, INITCOMMONCONTROLSEX, InitCommonControlsEx, LVCF_TEXT,
+    LVCF_WIDTH, LVCOLUMNW, LVIF_STATE, LVIF_TEXT, LVIS_FOCUSED, LVIS_SELECTED, LVITEMW,
+    LVM_DELETEALLITEMS, LVM_INSERTCOLUMNW, LVM_INSERTITEMW, LVM_SETCOLUMNWIDTH,
+    LVM_SETEXTENDEDLISTVIEWSTYLE, LVM_SETITEMSTATE, LVM_SETITEMTEXTW, LVN_ITEMCHANGED,
+    LVS_EX_DOUBLEBUFFER, LVS_EX_FULLROWSELECT, LVS_NOSORTHEADER, LVS_REPORT, LVS_SINGLESEL,
+    NM_CUSTOMDRAW, NMHDR, NMLISTVIEW, NMLVCUSTOMDRAW, UDM_SETBUDDY, UDM_SETPOS32, UDM_SETRANGE32,
+    UDS_ALIGNRIGHT, UDS_ARROWKEYS, UDS_NOTHOUSANDS, UDS_SETBUDDYINT, UPDOWN_CLASSW, WC_LISTVIEWW,
 };
 use windows_sys::Win32::UI::HiDpi::{
     AdjustWindowRectExForDpi, GetDpiForSystem, GetDpiForWindow, GetSystemMetricsForDpi,
@@ -33,21 +36,21 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
     NONCLIENTMETRICSW, RegisterClassExW, SIZE_MINIMIZED, SM_CXICON, SM_CXSMICON,
     SPI_GETNONCLIENTMETRICS, SW_HIDE, SW_RESTORE, SW_SHOW, SWP_NOACTIVATE, SWP_NOMOVE,
     SWP_NOZORDER, SendMessageW, SetForegroundWindow, SetWindowPos, SetWindowTextW, ShowWindow,
-    WM_CLOSE, WM_COMMAND, WM_CTLCOLORSTATIC, WM_DPICHANGED, WM_NOTIFY, WM_SETFONT, WM_SIZE,
-    WNDCLASSEXW, WS_CAPTION, WS_CHILD, WS_EX_CLIENTEDGE, WS_MINIMIZEBOX, WS_OVERLAPPED, WS_SYSMENU,
-    WS_TABSTOP, WS_VISIBLE, WS_VSCROLL,
+    WM_CLOSE, WM_COMMAND, WM_CTLCOLORSTATIC, WM_DPICHANGED, WM_DRAWITEM, WM_NOTIFY, WM_SETFONT,
+    WM_SIZE, WNDCLASSEXW, WS_CAPTION, WS_CHILD, WS_EX_CLIENTEDGE, WS_MINIMIZEBOX, WS_OVERLAPPED,
+    WS_SYSMENU, WS_TABSTOP, WS_VISIBLE, WS_VSCROLL,
 };
 use windows_sys::core::{PCWSTR, w};
 
 use crate::config::{self, Config, INTERVAL_CHOICES, TrayMode};
 use crate::devices::ChargeState;
-use crate::history;
+use crate::history::{self, Sample};
 use crate::icon::{self, Rgb};
 use crate::log;
 use crate::tray::{self, Change};
 use crate::update::Status;
 use crate::util::wide;
-use crate::worker::DeviceState;
+use crate::worker::{CHART_SPAN, DeviceState};
 
 const IDC_LIST: i32 = 10;
 const IDC_MODE: i32 = 11;
@@ -63,10 +66,13 @@ const IDC_EXIT: i32 = 20;
 const IDC_HINT: i32 = 21;
 const IDC_CHECK_UPDATES: i32 = 22;
 const IDC_UPDATE: i32 = 23;
+const IDC_CHART: i32 = 24;
+/// Static control style for a control its parent draws (WM_DRAWITEM).
+const SS_OWNERDRAW: u32 = 0x0D;
 
 /// Client area size in device-independent pixels.
 const CLIENT_W: i32 = 420;
-const CLIENT_H: i32 = 460;
+const CLIENT_H: i32 = 568;
 const STYLE: u32 = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX;
 /// Widths of the Device, Battery and Status columns.
 const COLUMNS: [(&str, i32); 3] = [("Device", 196), ("Battery", 64), ("Status", 120)];
@@ -83,7 +89,7 @@ struct Control {
 }
 
 /// Every control, in tab order. Positions are in device-independent pixels.
-fn controls() -> [Control; 18] {
+fn controls() -> [Control; 19] {
     const fn c(id: i32, class: PCWSTR, text: &'static str, style: u32, rect: [i32; 4]) -> Control {
         Control {
             id,
@@ -109,19 +115,23 @@ fn controls() -> [Control; 18] {
                 WC_LISTVIEWW,
                 "",
                 LVS_REPORT | LVS_SINGLESEL | LVS_NOSORTHEADER | WS_TABSTOP,
-                [16, 34, 388, 150],
+                [16, 34, 388, 130],
             )
         },
-        c(0, label, "Tray shows", 0, [16, 200, 120, 20]),
-        c(IDC_MODE, combo, "", dropdown, [140, 196, 264, 240]),
-        c(0, label, "Refresh every", 0, [16, 234, 120, 20]),
-        c(IDC_INTERVAL, combo, "", dropdown, [140, 230, 264, 240]),
+        Control {
+            ex_style: WS_EX_CLIENTEDGE,
+            ..c(IDC_CHART, label, "", SS_OWNERDRAW, [16, 172, 388, 120])
+        },
+        c(0, label, "Tray shows", 0, [16, 308, 120, 20]),
+        c(IDC_MODE, combo, "", dropdown, [140, 304, 264, 240]),
+        c(0, label, "Refresh every", 0, [16, 342, 120, 20]),
+        c(IDC_INTERVAL, combo, "", dropdown, [140, 338, 264, 240]),
         c(
             IDC_NOTIFY,
             button,
             "Low battery alert at",
             check,
-            [16, 266, 178, 24],
+            [16, 374, 178, 24],
         ),
         Control {
             ex_style: WS_EX_CLIENTEDGE,
@@ -130,7 +140,7 @@ fn controls() -> [Control; 18] {
                 w!("EDIT"),
                 "",
                 ES_NUMBER as u32 | WS_TABSTOP,
-                [198, 266, 56, 24],
+                [198, 374, 56, 24],
             )
         },
         c(
@@ -140,40 +150,40 @@ fn controls() -> [Control; 18] {
             UDS_ALIGNRIGHT | UDS_ARROWKEYS | UDS_NOTHOUSANDS | UDS_SETBUDDYINT,
             [0, 0, 0, 0],
         ),
-        c(0, label, "%", 0, [260, 270, 24, 20]),
+        c(0, label, "%", 0, [260, 378, 24, 20]),
         c(
             IDC_AUTOSTART,
             button,
             "Start with Windows",
             check,
-            [16, 298, 388, 24],
+            [16, 406, 388, 24],
         ),
         c(
             IDC_CHECK_UPDATES,
             button,
             "Check for updates",
             check,
-            [16, 330, 216, 24],
+            [16, 438, 216, 24],
         ),
         // Shown only while a newer version is available.
-        c(IDC_UPDATE, button, "", push, [240, 326, 164, 30]),
-        c(IDC_REFRESH, button, "Refresh now", push, [16, 372, 124, 30]),
+        c(IDC_UPDATE, button, "", push, [240, 434, 164, 30]),
+        c(IDC_REFRESH, button, "Refresh now", push, [16, 480, 124, 30]),
         c(
             IDC_DIAGNOSTICS,
             button,
             "Save diagnostics",
             push,
-            [148, 372, 124, 30],
+            [148, 480, 124, 30],
         ),
         c(
             IDC_FOLDER,
             button,
             "Open data folder",
             push,
-            [280, 372, 124, 30],
+            [280, 480, 124, 30],
         ),
-        c(IDC_HINT, label, "", 0, [16, 422, 276, 20]),
-        c(IDC_EXIT, button, "Exit battray", push, [300, 416, 104, 30]),
+        c(IDC_HINT, label, "", 0, [16, 530, 276, 20]),
+        c(IDC_EXIT, button, "Exit battray", push, [300, 524, 104, 30]),
     ]
 }
 
@@ -197,6 +207,18 @@ struct State {
     modes: Vec<TrayMode>,
     /// Text colour of the Battery column, per row.
     colors: Vec<COLORREF>,
+    /// The devices behind the list rows.
+    rows: Vec<Row>,
+    /// The device whose history the chart shows.
+    selected: Option<String>,
+}
+
+/// What the chart needs to know about a device.
+struct Row {
+    id: String,
+    history: Vec<Sample>,
+    /// Whether the device answered in the latest poll, so its level still holds now.
+    fresh: bool,
 }
 
 thread_local! {
@@ -347,6 +369,8 @@ fn create() -> Option<HWND> {
             font: ptr::null_mut(),
             modes: Vec::new(),
             colors: Vec::new(),
+            rows: Vec::new(),
+            selected: None,
         });
     });
     // SAFETY: `hwnd` is our window.
@@ -546,12 +570,47 @@ fn fill(hwnd: HWND, view: &View) {
     set_check(item(hwnd, IDC_CHECK_UPDATES), view.config.check_updates);
     fill_update(hwnd, view);
 
-    STATE.with(|s| {
-        if let Some(state) = s.borrow_mut().as_mut() {
-            state.modes = modes;
-            state.colors = colors;
-        }
+    let rows: Vec<Row> = view
+        .devices
+        .iter()
+        .map(|d| Row {
+            id: d.id.clone(),
+            history: d.history.clone(),
+            fresh: d.fresh,
+        })
+        .collect();
+    let selected = STATE.with(|s| {
+        let mut state = s.borrow_mut();
+        let state = state.as_mut()?;
+        state.modes = modes;
+        state.colors = colors;
+        state.rows = rows;
+        let index = state
+            .selected
+            .as_ref()
+            .and_then(|id| state.rows.iter().position(|r| &r.id == id))
+            .unwrap_or(0);
+        state.selected = state.rows.get(index).map(|r| r.id.clone());
+        state.selected.is_some().then_some(index)
     });
+    if let Some(index) = selected {
+        select_row(list, index);
+    }
+    // SAFETY: the chart is our child window; a null rectangle repaints all of it.
+    unsafe { InvalidateRect(item(hwnd, IDC_CHART), ptr::null(), 1) };
+}
+
+/// Selects and focuses a list row without moving the keyboard focus to the list.
+fn select_row(list: HWND, index: usize) {
+    let flags = LVIS_SELECTED | LVIS_FOCUSED;
+    let row = LVITEMW {
+        mask: LVIF_STATE,
+        state: flags,
+        stateMask: flags,
+        ..Default::default()
+    };
+    // SAFETY: `row` lives for the duration of the call.
+    unsafe { SendMessageW(list, LVM_SETITEMSTATE, index, &raw const row as isize) };
 }
 
 /// The update button and the hint line below the buttons.
@@ -645,8 +704,21 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
                 let draw = unsafe { &mut *(lparam as *mut NMLVCUSTOMDRAW) };
                 return custom_draw(draw) as LRESULT;
             }
+            if header.idFrom == IDC_LIST as usize && header.code == LVN_ITEMCHANGED {
+                // SAFETY: LVN_ITEMCHANGED carries an NMLISTVIEW.
+                let change = unsafe { &*(lparam as *const NMLISTVIEW) };
+                if change.uNewState & LVIS_SELECTED != 0 && change.uOldState & LVIS_SELECTED == 0 {
+                    select_device(hwnd, change.iItem);
+                }
+                return 0;
+            }
             // SAFETY: forwarding the original message arguments.
             unsafe { DefWindowProcW(hwnd, msg, wparam, lparam) }
+        }
+        WM_DRAWITEM if wparam == IDC_CHART as usize => {
+            // SAFETY: for WM_DRAWITEM, lparam points to a DRAWITEMSTRUCT that lives for the call.
+            draw_chart(unsafe { &*(lparam as *const DRAWITEMSTRUCT) });
+            1
         }
         WM_CTLCOLORSTATIC => {
             let hdc = wparam as HDC;
@@ -721,6 +793,156 @@ fn command(hwnd: HWND, wparam: WPARAM) -> Option<Change> {
         (IDC_EXIT, BN_CLICKED) => Some(Change::Exit),
         _ => None,
     }
+}
+
+/// Shows the history of the device in list row `index` in the chart.
+fn select_device(hwnd: HWND, index: i32) {
+    let changed = STATE.with(|s| {
+        let Ok(mut state) = s.try_borrow_mut() else {
+            return false;
+        };
+        let Some(state) = state.as_mut() else {
+            return false;
+        };
+        let id = usize::try_from(index)
+            .ok()
+            .and_then(|i| state.rows.get(i))
+            .map(|r| r.id.clone());
+        if id.is_none() || id == state.selected {
+            return false;
+        }
+        state.selected = id;
+        true
+    });
+    if changed {
+        // SAFETY: the chart is our child window; a null rectangle repaints all of it.
+        unsafe { InvalidateRect(item(hwnd, IDC_CHART), ptr::null(), 1) };
+    }
+}
+
+/// Draws the battery level of the selected device over the last `CHART_SPAN`: a step
+/// line, green while discharging and blue while charging, with gridlines at 0, 50
+/// and 100 % and one per day.
+fn draw_chart(draw: &DRAWITEMSTRUCT) {
+    let dc = draw.hDC;
+    let area = draw.rcItem;
+    // SAFETY: plain query on our own control.
+    let dpi = unsafe { GetDpiForWindow(draw.hwndItem) };
+    let (font, history, fresh) = STATE.with(|s| {
+        let state = s.try_borrow().ok();
+        let state = state.as_ref().and_then(|s| s.as_ref());
+        let font = state.map_or(ptr::null_mut(), |s| s.font);
+        let row = state.and_then(|s| {
+            let id = s.selected.as_ref()?;
+            s.rows.iter().find(|r| &r.id == id)
+        });
+        (
+            font,
+            row.map(|r| r.history.clone()).unwrap_or_default(),
+            row.is_some_and(|r| r.fresh),
+        )
+    });
+    // SAFETY: `dc` is the control's device context for this paint; system brushes need
+    // no cleanup; every GDI object created here is deselected and deleted below.
+    unsafe {
+        FillRect(dc, &area, GetSysColorBrush(COLOR_WINDOW));
+        let old_font = SelectObject(dc, font);
+        SetBkMode(dc, TRANSPARENT as i32);
+        SetTextColor(dc, GetSysColor(COLOR_GRAYTEXT));
+
+        let label_w = px(40, dpi);
+        let label_h = px(20, dpi);
+        let pad = px(8, dpi);
+        let plot = RECT {
+            left: area.left + label_w,
+            top: area.top + pad,
+            right: area.right - pad,
+            bottom: area.bottom - label_h,
+        };
+        let now = history::now();
+        let span = CHART_SPAN.as_secs();
+        let start = now.saturating_sub(span);
+        let x_at = |time: u64| {
+            let offset = time.clamp(start, now) - start;
+            plot.left + (offset * (plot.right - plot.left) as u64 / span) as i32
+        };
+        let y_at = |percent: u8| plot.bottom - (plot.bottom - plot.top) * i32::from(percent) / 100;
+
+        let grid = CreatePen(PS_SOLID, 1, 0x00E0_E0E0);
+        let old_pen = SelectObject(dc, grid);
+        for day in 0..=span / 86_400 {
+            let x = x_at(start + day * 86_400);
+            MoveToEx(dc, x, plot.top, ptr::null_mut());
+            LineTo(dc, x, plot.bottom);
+        }
+        for percent in [0, 50, 100] {
+            let y = y_at(percent);
+            MoveToEx(dc, plot.left, y, ptr::null_mut());
+            LineTo(dc, plot.right, y);
+            let mut rect = RECT {
+                left: area.left,
+                top: y - label_h / 2,
+                right: plot.left - px(6, dpi),
+                bottom: y + label_h / 2,
+            };
+            draw_text(dc, &format!("{percent}%"), &mut rect, DT_RIGHT);
+        }
+        let mut bottom = RECT {
+            left: plot.left,
+            top: plot.bottom,
+            right: plot.right,
+            bottom: area.bottom,
+        };
+        draw_text(dc, "7 days ago", &mut bottom, DT_LEFT);
+        draw_text(dc, "now", &mut bottom, DT_RIGHT);
+
+        if history.is_empty() {
+            let mut rect = plot;
+            draw_text(dc, "No battery history yet", &mut rect, DT_CENTER);
+        }
+        let width = px(2, dpi);
+        let discharging = CreatePen(PS_SOLID, width, text_color(icon::GREEN));
+        let charging = CreatePen(PS_SOLID, width, text_color(icon::BLUE));
+        for (i, sample) in history.iter().enumerate() {
+            let next = history.get(i + 1);
+            let end = match next {
+                Some(n) => n.time,
+                None if fresh => now,
+                None => sample.time,
+            };
+            let pen = match sample.charging {
+                ChargeState::Charging | ChargeState::Full => charging,
+                ChargeState::Discharging | ChargeState::Unknown => discharging,
+            };
+            SelectObject(dc, pen);
+            let y = y_at(sample.percent);
+            MoveToEx(dc, x_at(sample.time), y, ptr::null_mut());
+            LineTo(dc, x_at(end), y);
+            if let Some(n) = next {
+                LineTo(dc, x_at(end), y_at(n.percent));
+            }
+        }
+        SelectObject(dc, old_pen);
+        SelectObject(dc, old_font);
+        for pen in [grid, discharging, charging] {
+            DeleteObject(pen);
+        }
+    }
+}
+
+/// One line of text, vertically centred in `rect`.
+fn draw_text(dc: HDC, text: &str, rect: &mut RECT, align: u32) {
+    let text = wide(text);
+    // SAFETY: `text` is null-terminated (length -1) and `rect` is writable.
+    unsafe {
+        DrawTextW(
+            dc,
+            text.as_ptr(),
+            -1,
+            rect,
+            align | DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX,
+        )
+    };
 }
 
 /// Colours the Battery column; everything else draws as usual.
