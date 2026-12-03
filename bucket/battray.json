@@ -1,10 +1,10 @@
 {
-    "version": "0.5.1",
+    "version": "0.6.0",
     "description": "Lightweight tray app that shows the battery level of wireless mice, keyboards and controllers",
     "homepage": "https://github.com/forkacper/battray",
     "license": "MIT",
-    "url": "https://github.com/forkacper/battray/releases/download/v0.5.1/battray.exe",
-    "hash": "65d8a70797ce92ea8c7f7190d26950bf7ffc4c61a32ed10ca8034650660dccea",
+    "url": "https://github.com/forkacper/battray/releases/download/v0.6.0/battray.exe",
+    "hash": "27b050aec92f5ddc7b05766240a54383aa080c1f963767e1be3d820ea9a5c07f",
     "bin": "battray.exe",
     "shortcuts": [
         [
