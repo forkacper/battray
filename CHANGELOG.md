@@ -5,6 +5,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- battray and its installer speak Polish, German, French and Spanish besides English,
+  following the Windows display language.
+
 ## [0.9.0] - 2026-12-06
 
 ### Added

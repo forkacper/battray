@@ -35,9 +35,9 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
 use crate::config::{self, Config, INTERVAL_CHOICES, TrayMode};
 use crate::devices::ChargeState;
 use crate::hid;
-use crate::history;
 use crate::icon::{self, Rgb};
 use crate::log;
+use crate::text::{self, Text, tr, trf};
 use crate::update::{self, Status};
 use crate::util::{copy_wide, wide};
 use crate::window::{self, View};
@@ -449,16 +449,16 @@ impl App {
         match self.update_status.clone() {
             Status::Available(version) if self.announced.as_ref() != Some(&version) => {
                 let action = if self.installed {
-                    "Click to update."
+                    tr(Text::ClickToUpdate)
                 } else {
-                    "Click to open the download page."
+                    tr(Text::ClickToDownload)
                 };
-                self.announce(&format!("battray {version} is available"), action);
+                self.announce(&trf(Text::Available, &[&version]), action);
                 self.announced = Some(version);
             }
             Status::Failed(version) => self.announce(
-                "Update failed",
-                &format!("battray {version} could not be installed. Click to try again."),
+                tr(Text::UpdateFailed),
+                &trf(Text::InstallFailed, &[&version]),
             ),
             // The installer closes battray anyway; exiting first frees the executable.
             Status::Installing => self.apply(Change::Exit),
@@ -641,7 +641,7 @@ impl App {
             let discharging = matches!(b.charging, ChargeState::Discharging | ChargeState::Unknown);
             if discharging && b.percent <= threshold {
                 if self.low_notified.insert(d.id.clone()) {
-                    alerts.push((d.id.clone(), format!("{} is at {}%", d.name, b.percent)));
+                    alerts.push((d.id.clone(), trf(Text::DeviceAt, &[&d.name, &b.percent])));
                 }
             } else if !discharging || b.percent > threshold.saturating_add(LOW_RESET_MARGIN) {
                 self.low_notified.remove(&d.id);
@@ -654,7 +654,7 @@ impl App {
                 .copied()
                 .filter(|uid| self.icons.contains_key(uid))
                 .unwrap_or(MAIN_UID);
-            self.balloon(uid, NIIF_WARNING, "Low battery", &text);
+            self.balloon(uid, NIIF_WARNING, tr(Text::LowBattery), &text);
             self.update_balloon = false;
         }
     }
@@ -675,7 +675,7 @@ impl App {
         let (menu, display, interval) =
             unsafe { (CreatePopupMenu(), CreatePopupMenu(), CreatePopupMenu()) };
 
-        append(menu, MF_STRING, ID_OPEN, "Open battray");
+        append(menu, MF_STRING, ID_OPEN, tr(Text::OpenBattray));
         // SAFETY: `menu` is valid; the default item is shown in bold.
         unsafe { SetMenuDefaultItem(menu, ID_OPEN, 0) };
         match &self.update_status {
@@ -683,12 +683,7 @@ impl App {
                 append(menu, MF_STRING, ID_UPDATE, &update_label(v, self.installed));
             }
             Status::Downloading(v) => {
-                append(
-                    menu,
-                    MF_GRAYED,
-                    ID_NOOP,
-                    &format!("Downloading battray {v}…"),
-                );
+                append(menu, MF_GRAYED, ID_NOOP, &trf(Text::Downloading, &[v]));
             }
             Status::UpToDate | Status::Installing => {}
         }
@@ -696,30 +691,30 @@ impl App {
 
         if self.devices.is_empty() {
             let text = if self.polled {
-                "No supported devices found"
+                Text::NoDevices
             } else {
-                "Searching for devices…"
+                Text::Searching
             };
-            append(menu, MF_GRAYED, ID_NOOP, text);
+            append(menu, MF_GRAYED, ID_NOOP, tr(text));
         }
         for d in &self.devices {
             append(menu, MF_STRING, ID_NOOP, &device_line(d));
         }
         separator(menu);
-        append(menu, MF_STRING, ID_REFRESH, "Refresh now");
+        append(menu, MF_STRING, ID_REFRESH, tr(Text::RefreshNow));
 
         let mode = &self.config.mode;
         append(
             display,
             checked(*mode == TrayMode::Lowest),
             ID_MODE_LOWEST,
-            "Lowest battery",
+            tr(Text::LowestBattery),
         );
         append(
             display,
             checked(*mode == TrayMode::PerDevice),
             ID_MODE_PER_DEVICE,
-            "Each device separately",
+            tr(Text::EachDevice),
         );
         let single_ids: Vec<String> = self.devices.iter().map(|d| d.id.clone()).collect();
         if !self.devices.is_empty() {
@@ -731,7 +726,7 @@ impl App {
                 display,
                 checked(on),
                 ID_SINGLE_BASE + i as u32,
-                &format!("Only {}", d.name),
+                &trf(Text::OnlyDevice, &[&d.name]),
             );
         }
         if let TrayMode::Single(id) = mode
@@ -741,19 +736,19 @@ impl App {
                 display,
                 MF_CHECKED | MF_GRAYED,
                 ID_NOOP,
-                "Only the selected device (not connected)",
+                tr(Text::OnlyMissing),
             );
         }
-        append_popup(menu, display, "Tray display");
+        append_popup(menu, display, tr(Text::TrayDisplay));
 
         for (i, secs) in INTERVAL_CHOICES.iter().enumerate() {
             let on = self.config.interval_secs == *secs;
-            let label = config::interval_label(*secs);
+            let label = text::interval(*secs);
             append(interval, checked(on), ID_INTERVAL_BASE + i as u32, &label);
         }
-        append_popup(menu, interval, "Refresh interval");
+        append_popup(menu, interval, tr(Text::RefreshInterval));
 
-        let notify_label = format!("Low battery alerts (at {}%)", self.config.low_threshold);
+        let notify_label = trf(Text::LowAlerts, &[&self.config.low_threshold]);
         append(
             menu,
             checked(self.config.notify_low),
@@ -764,19 +759,29 @@ impl App {
             menu,
             checked(config::autostart_enabled()),
             ID_AUTOSTART,
-            "Start with Windows",
+            tr(Text::StartWithWindows),
         );
         append(
             menu,
             checked(self.config.check_updates),
             ID_CHECK_UPDATES,
-            "Check for updates",
+            tr(Text::CheckForUpdates),
         );
         separator(menu);
-        append(menu, MF_STRING, ID_DIAGNOSTICS, "Save diagnostics report");
-        append(menu, MF_STRING, ID_OPEN_FOLDER, "Open data folder");
+        append(
+            menu,
+            MF_STRING,
+            ID_DIAGNOSTICS,
+            tr(Text::SaveDiagnosticsReport),
+        );
+        append(
+            menu,
+            MF_STRING,
+            ID_OPEN_FOLDER,
+            tr(Text::OpenDataFolderMenu),
+        );
         separator(menu);
-        append(menu, MF_STRING, ID_EXIT, "Exit");
+        append(menu, MF_STRING, ID_EXIT, tr(Text::Exit));
         (menu, single_ids)
     }
 
@@ -895,24 +900,27 @@ pub fn level_color(device: &DeviceState, threshold: u8) -> Rgb {
 /// One human-readable line per device, used in the menu and tooltips.
 fn device_line(d: &DeviceState) -> String {
     match (d.battery, d.fresh) {
-        (None, _) => format!("{}: unavailable", d.name),
-        (Some(b), false) => format!("{}: {}% (asleep, last known)", d.name, b.percent),
-        (Some(b), true) => {
-            let state = match (b.charging, d.time_left) {
-                (ChargeState::Charging, _) => " (charging)".to_owned(),
-                (ChargeState::Full, _) => " (full)".to_owned(),
-                (_, Some(left)) => format!(", {} left", history::describe(left)),
-                (ChargeState::Discharging | ChargeState::Unknown, None) => String::new(),
-            };
-            format!("{}: {}%{state}", d.name, b.percent)
-        }
+        (None, _) => trf(Text::LineUnavailable, &[&d.name]),
+        (Some(b), false) => trf(Text::LineAsleep, &[&d.name, &b.percent]),
+        (Some(b), true) => match (b.charging, d.time_left) {
+            (ChargeState::Charging, _) => trf(Text::LineCharging, &[&d.name, &b.percent]),
+            (ChargeState::Full, _) => trf(Text::LineFull, &[&d.name, &b.percent]),
+            (_, Some(left)) => format!("{}: {}%, {}", d.name, b.percent, text::time_left(left)),
+            (ChargeState::Discharging | ChargeState::Unknown, None) => {
+                format!("{}: {}%", d.name, b.percent)
+            }
+        },
     }
 }
 
 /// "Update to battray 0.5.0" for an installed copy, "Download battray 0.5.0" otherwise.
 pub fn update_label(version: &str, installed: bool) -> String {
-    let verb = if installed { "Update to" } else { "Download" };
-    format!("{verb} battray {version}")
+    let text = if installed {
+        Text::UpdateTo
+    } else {
+        Text::DownloadVersion
+    };
+    trf(text, &[&version])
 }
 
 /// Menu flag for a checkmark next to an item.

@@ -13,6 +13,7 @@ mod hid;
 mod history;
 mod icon;
 mod logger;
+mod text;
 mod theme;
 mod tray;
 mod update;

@@ -47,15 +47,6 @@ impl Default for Config {
 
 pub const INTERVAL_CHOICES: [u64; 4] = [30, 60, 300, 900];
 
-/// "Every minute", "Every 5 minutes", "Every 30 seconds".
-pub fn interval_label(secs: u64) -> String {
-    match secs {
-        60 => "Every minute".to_owned(),
-        s if s % 60 == 0 && s > 60 => format!("Every {} minutes", s / 60),
-        s => format!("Every {s} seconds"),
-    }
-}
-
 impl Config {
     /// Loads the config, falling back to defaults for a missing file or unknown values.
     pub fn load(path: &Path) -> Self {
@@ -258,13 +249,6 @@ mod tests {
         );
         assert_eq!(run_target(r#""C:\battray.exe""#), r"C:\battray.exe");
         assert_eq!(run_target(r"C:\battray.exe --tray"), r"C:\battray.exe");
-    }
-
-    #[test]
-    fn interval_labels() {
-        assert_eq!(interval_label(30), "Every 30 seconds");
-        assert_eq!(interval_label(60), "Every minute");
-        assert_eq!(interval_label(900), "Every 15 minutes");
     }
 
     #[test]
