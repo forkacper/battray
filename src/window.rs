@@ -4,12 +4,13 @@
 use std::cell::RefCell;
 use std::ptr;
 
-use windows_sys::Win32::Foundation::{COLORREF, HWND, LPARAM, LRESULT, RECT, WPARAM};
+use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM};
 use windows_sys::Win32::Graphics::Gdi::{
-    COLOR_GRAYTEXT, COLOR_WINDOW, COLOR_WINDOWTEXT, CreateFontIndirectW, CreatePen, DT_CENTER,
-    DT_LEFT, DT_NOPREFIX, DT_RIGHT, DT_SINGLELINE, DT_VCENTER, DeleteObject, DrawTextW, FillRect,
-    GetSysColor, GetSysColorBrush, HDC, HFONT, InvalidateRect, LineTo, MoveToEx, PS_SOLID,
-    SelectObject, SetBkMode, SetTextColor, TRANSPARENT,
+    COLOR_WINDOW, CreateFontIndirectW, CreatePen, CreateSolidBrush, DT_CENTER, DT_LEFT,
+    DT_NOPREFIX, DT_RIGHT, DT_SINGLELINE, DT_VCENTER, DeleteObject, DrawTextW, FillRect,
+    GetSysColorBrush, HBRUSH, HDC, HFONT, InvalidateRect, LineTo, MoveToEx, PS_SOLID,
+    RDW_ALLCHILDREN, RDW_ERASE, RDW_FRAME, RDW_INVALIDATE, RedrawWindow, SelectObject, SetBkColor,
+    SetBkMode, SetTextColor, TRANSPARENT,
 };
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows_sys::Win32::UI::Controls::{
@@ -17,11 +18,12 @@ use windows_sys::Win32::UI::Controls::{
     CDRF_NOTIFYITEMDRAW, CDRF_NOTIFYSUBITEMDRAW, DRAWITEMSTRUCT, ICC_LISTVIEW_CLASSES,
     ICC_STANDARD_CLASSES, ICC_UPDOWN_CLASS, INITCOMMONCONTROLSEX, InitCommonControlsEx, LVCF_TEXT,
     LVCF_WIDTH, LVCOLUMNW, LVIF_STATE, LVIF_TEXT, LVIS_FOCUSED, LVIS_SELECTED, LVITEMW,
-    LVM_DELETEALLITEMS, LVM_INSERTCOLUMNW, LVM_INSERTITEMW, LVM_SETCOLUMNWIDTH,
-    LVM_SETEXTENDEDLISTVIEWSTYLE, LVM_SETITEMSTATE, LVM_SETITEMTEXTW, LVN_ITEMCHANGED,
-    LVS_EX_DOUBLEBUFFER, LVS_EX_FULLROWSELECT, LVS_NOSORTHEADER, LVS_REPORT, LVS_SINGLESEL,
-    NM_CUSTOMDRAW, NMHDR, NMLISTVIEW, NMLVCUSTOMDRAW, UDM_SETBUDDY, UDM_SETPOS32, UDM_SETRANGE32,
-    UDS_ALIGNRIGHT, UDS_ARROWKEYS, UDS_NOTHOUSANDS, UDS_SETBUDDYINT, UPDOWN_CLASSW, WC_LISTVIEWW,
+    LVM_DELETEALLITEMS, LVM_GETHEADER, LVM_INSERTCOLUMNW, LVM_INSERTITEMW, LVM_SETBKCOLOR,
+    LVM_SETCOLUMNWIDTH, LVM_SETEXTENDEDLISTVIEWSTYLE, LVM_SETITEMSTATE, LVM_SETITEMTEXTW,
+    LVM_SETTEXTBKCOLOR, LVN_ITEMCHANGED, LVS_EX_DOUBLEBUFFER, LVS_EX_FULLROWSELECT,
+    LVS_NOSORTHEADER, LVS_REPORT, LVS_SINGLESEL, NM_CUSTOMDRAW, NMHDR, NMLISTVIEW, NMLVCUSTOMDRAW,
+    SetWindowTheme, UDM_SETBUDDY, UDM_SETPOS32, UDM_SETRANGE32, UDS_ALIGNRIGHT, UDS_ARROWKEYS,
+    UDS_NOTHOUSANDS, UDS_SETBUDDYINT, UPDOWN_CLASSW, WC_LISTVIEWW,
 };
 use windows_sys::Win32::UI::HiDpi::{
     AdjustWindowRectExForDpi, GetDpiForSystem, GetDpiForWindow, GetSystemMetricsForDpi,
@@ -31,14 +33,15 @@ use windows_sys::Win32::UI::Input::KeyboardAndMouse::EnableWindow;
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     BM_GETCHECK, BM_SETCHECK, BN_CLICKED, BS_AUTOCHECKBOX, BS_PUSHBUTTON, CB_ADDSTRING,
     CB_GETCURSEL, CB_RESETCONTENT, CB_SETCURSEL, CBN_SELCHANGE, CBS_DROPDOWNLIST, CW_USEDEFAULT,
-    CreateWindowExW, DefWindowProcW, EN_CHANGE, ES_NUMBER, GetDlgCtrlID, GetDlgItem,
+    CreateWindowExW, DefWindowProcW, EN_CHANGE, ES_NUMBER, GetClientRect, GetDlgCtrlID, GetDlgItem,
     GetWindowTextW, IDCANCEL, IMAGE_ICON, IsIconic, IsWindowVisible, LoadImageW, MoveWindow,
     NONCLIENTMETRICSW, RegisterClassExW, SIZE_MINIMIZED, SM_CXICON, SM_CXSMICON,
     SPI_GETNONCLIENTMETRICS, SW_HIDE, SW_RESTORE, SW_SHOW, SWP_NOACTIVATE, SWP_NOMOVE,
     SWP_NOZORDER, SendMessageW, SetForegroundWindow, SetWindowPos, SetWindowTextW, ShowWindow,
-    WM_CLOSE, WM_COMMAND, WM_CTLCOLORSTATIC, WM_DPICHANGED, WM_DRAWITEM, WM_NOTIFY, WM_SETFONT,
-    WM_SIZE, WNDCLASSEXW, WS_CAPTION, WS_CHILD, WS_EX_CLIENTEDGE, WS_MINIMIZEBOX, WS_OVERLAPPED,
-    WS_SYSMENU, WS_TABSTOP, WS_VISIBLE, WS_VSCROLL,
+    WM_CLOSE, WM_COMMAND, WM_CTLCOLOREDIT, WM_CTLCOLORLISTBOX, WM_CTLCOLORSTATIC, WM_DPICHANGED,
+    WM_DRAWITEM, WM_ERASEBKGND, WM_NOTIFY, WM_SETFONT, WM_SETTINGCHANGE, WM_SIZE, WNDCLASSEXW,
+    WS_CAPTION, WS_CHILD, WS_EX_CLIENTEDGE, WS_MINIMIZEBOX, WS_OVERLAPPED, WS_SYSMENU, WS_TABSTOP,
+    WS_VISIBLE, WS_VSCROLL,
 };
 use windows_sys::core::{PCWSTR, w};
 
@@ -47,9 +50,10 @@ use crate::devices::ChargeState;
 use crate::history::{self, Sample};
 use crate::icon::{self, Rgb};
 use crate::log;
+use crate::theme::{self, Palette};
 use crate::tray::{self, Change};
 use crate::update::Status;
-use crate::util::wide;
+use crate::util::{from_wide, wide};
 use crate::worker::{CHART_SPAN, DeviceState};
 
 const IDC_LIST: i32 = 10;
@@ -205,8 +209,12 @@ struct State {
     font: HFONT,
     /// The tray mode behind each entry of the "Tray shows" list.
     modes: Vec<TrayMode>,
-    /// Text colour of the Battery column, per row.
-    colors: Vec<COLORREF>,
+    /// Status colour of the Battery column, per row.
+    colors: Vec<Rgb>,
+    palette: Palette,
+    /// Solid brushes in the palette's background and field colours.
+    background: HBRUSH,
+    field: HBRUSH,
     /// The devices behind the list rows.
     rows: Vec<Row>,
     /// The device whose history the chart shows.
@@ -369,6 +377,9 @@ fn create() -> Option<HWND> {
             font: ptr::null_mut(),
             modes: Vec::new(),
             colors: Vec::new(),
+            palette: Palette::current(),
+            background: ptr::null_mut(),
+            field: ptr::null_mut(),
             rows: Vec::new(),
             selected: None,
         });
@@ -377,6 +388,7 @@ fn create() -> Option<HWND> {
     let dpi = unsafe { GetDpiForWindow(hwnd) };
     resize(hwnd, dpi, None);
     layout(hwnd, dpi);
+    apply_theme(hwnd);
     Some(hwnd)
 }
 
@@ -509,8 +521,7 @@ fn fill(hwnd: HWND, view: &View) {
             "Searching for devices…"
         };
         insert_row(list, 0, [text, "", ""]);
-        // SAFETY: plain colour query.
-        colors.push(unsafe { GetSysColor(COLOR_GRAYTEXT) });
+        colors.push(icon::GRAY);
     }
     for (i, d) in view.devices.iter().enumerate() {
         let level = d
@@ -518,7 +529,7 @@ fn fill(hwnd: HWND, view: &View) {
             .map(|b| format!("{}%", b.percent))
             .unwrap_or_default();
         insert_row(list, i, [&d.name, &level, &status(d)]);
-        colors.push(text_color(tray::level_color(d, threshold)));
+        colors.push(tray::level_color(d, threshold));
     }
 
     let mode = item(hwnd, IDC_MODE);
@@ -669,17 +680,92 @@ fn status(d: &DeviceState) -> String {
     }
 }
 
-/// Darker versions of the tray colours, readable on a light window background.
-fn text_color(rgb: Rgb) -> COLORREF {
-    let rgb = match rgb {
-        icon::GREEN => 0x1A8F3C,
-        icon::AMBER => 0xB86E00,
-        icon::RED => 0xD01F1F,
-        icon::BLUE => 0x0A6ED1,
-        _ => 0x808080,
+/// Colours the window and its controls for the current Windows app mode.
+fn apply_theme(hwnd: HWND) {
+    let palette = Palette::current();
+    // SAFETY: plain GDI object creation; the brushes are deleted when replaced.
+    let (background, field) = unsafe {
+        (
+            CreateSolidBrush(palette.background),
+            CreateSolidBrush(palette.field),
+        )
     };
-    // COLORREF is 0x00BBGGRR.
-    ((rgb & 0xFF) << 16) | (rgb & 0xFF00) | ((rgb >> 16) & 0xFF)
+    let old = STATE.with(|s| {
+        let mut state = s.borrow_mut();
+        let state = state.as_mut()?;
+        state.palette = palette;
+        let old = (state.background, state.field);
+        (state.background, state.field) = (background, field);
+        Some(old)
+    });
+    if let Some((old_background, old_field)) = old {
+        for brush in [old_background, old_field] {
+            if !brush.is_null() {
+                // SAFETY: the old brushes were created by us and are no longer handed out.
+                unsafe { DeleteObject(brush) };
+            }
+        }
+    }
+    theme::set_title_bar(hwnd, palette.dark);
+
+    // Dark variants of the system control themes. Checkboxes have none that also
+    // colours their text, so they drop visual styles and take WM_CTLCOLORSTATIC.
+    let dark = palette.dark;
+    let pick = |name: PCWSTR| if dark { name } else { ptr::null() };
+    let explorer = (pick(w!("DarkMode_Explorer")), ptr::null());
+    let unthemed = (pick(w!("")), pick(w!("")));
+    let combo = (pick(w!("DarkMode_CFD")), ptr::null());
+    let header = pick(w!("DarkMode_ItemsView"));
+    let themes = [
+        (IDC_LIST, explorer),
+        (IDC_MODE, combo),
+        (IDC_INTERVAL, combo),
+        (IDC_NOTIFY, unthemed),
+        (IDC_AUTOSTART, unthemed),
+        (IDC_CHECK_UPDATES, unthemed),
+        (IDC_UPDATE, explorer),
+        (IDC_REFRESH, explorer),
+        (IDC_DIAGNOSTICS, explorer),
+        (IDC_FOLDER, explorer),
+        (IDC_EXIT, explorer),
+    ];
+    let list = item(hwnd, IDC_LIST);
+    let list_header = send(list, LVM_GETHEADER, 0, 0) as HWND;
+    // SAFETY: the handles are our child windows; theme names are static strings or null.
+    unsafe {
+        for (id, (app, list)) in themes {
+            SetWindowTheme(item(hwnd, id), app, list);
+        }
+        SetWindowTheme(list_header, header, ptr::null());
+    }
+    send(list, LVM_SETBKCOLOR, 0, palette.field as isize);
+    send(list, LVM_SETTEXTBKCOLOR, 0, palette.field as isize);
+    // SAFETY: `hwnd` is our window.
+    unsafe {
+        RedrawWindow(
+            hwnd,
+            ptr::null(),
+            ptr::null_mut(),
+            RDW_INVALIDATE | RDW_ERASE | RDW_FRAME | RDW_ALLCHILDREN,
+        )
+    };
+}
+
+/// The current palette and brushes, or the light defaults before the window exists.
+fn palette() -> (Palette, HBRUSH, HBRUSH) {
+    STATE.with(|s| {
+        s.try_borrow()
+            .ok()
+            .and_then(|state| {
+                let state = state.as_ref()?;
+                Some((state.palette, state.background, state.field))
+            })
+            .unwrap_or_else(|| {
+                // SAFETY: a shared system brush that needs no cleanup.
+                let brush = unsafe { GetSysColorBrush(COLOR_WINDOW) };
+                (Palette::current(), brush, brush)
+            })
+    })
 }
 
 unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
@@ -722,15 +808,51 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
         }
         WM_CTLCOLORSTATIC => {
             let hdc = wparam as HDC;
+            let (palette, background, _) = palette();
             // SAFETY: `hdc` is the control's device context for this paint; the brush
-            // is a shared system brush.
+            // stays alive until the theme changes, which repaints every control.
             unsafe {
                 SetBkMode(hdc, TRANSPARENT as i32);
-                if GetDlgCtrlID(lparam as HWND) == IDC_HINT {
-                    SetTextColor(hdc, GetSysColor(COLOR_GRAYTEXT));
-                }
-                GetSysColorBrush(COLOR_WINDOW) as LRESULT
+                SetBkColor(hdc, palette.background);
+                let hint = GetDlgCtrlID(lparam as HWND) == IDC_HINT;
+                SetTextColor(hdc, if hint { palette.muted } else { palette.text });
+                background as LRESULT
             }
+        }
+        WM_CTLCOLOREDIT | WM_CTLCOLORLISTBOX => {
+            let hdc = wparam as HDC;
+            let (palette, _, field) = palette();
+            // SAFETY: as for WM_CTLCOLORSTATIC.
+            unsafe {
+                SetBkColor(hdc, palette.field);
+                SetTextColor(hdc, palette.text);
+                field as LRESULT
+            }
+        }
+        WM_ERASEBKGND => {
+            let (_, background, _) = palette();
+            let mut rect = RECT::default();
+            // SAFETY: for WM_ERASEBKGND, wparam is the window's device context.
+            unsafe {
+                GetClientRect(hwnd, &mut rect);
+                FillRect(wparam as HDC, &rect, background);
+            }
+            1
+        }
+        WM_SETTINGCHANGE => {
+            // lparam names the changed setting; "ImmersiveColorSet" covers the app mode.
+            if lparam != 0 {
+                let name = lparam as *const u16;
+                // SAFETY: a non-null lparam of WM_SETTINGCHANGE is a null-terminated string.
+                let len = unsafe { (0..).take_while(|&i| *name.add(i) != 0).count() };
+                // SAFETY: `len` units were just read from the same string.
+                let name = from_wide(unsafe { std::slice::from_raw_parts(name, len) });
+                if name == "ImmersiveColorSet" {
+                    apply_theme(hwnd);
+                }
+            }
+            // SAFETY: forwarding the original message arguments.
+            unsafe { DefWindowProcW(hwnd, msg, wparam, lparam) }
         }
         WM_SIZE if wparam as u32 == SIZE_MINIMIZED => {
             // SAFETY: `hwnd` is our window.
@@ -828,6 +950,7 @@ fn draw_chart(draw: &DRAWITEMSTRUCT) {
     let area = draw.rcItem;
     // SAFETY: plain query on our own control.
     let dpi = unsafe { GetDpiForWindow(draw.hwndItem) };
+    let (palette, _, field) = palette();
     let (font, history, fresh) = STATE.with(|s| {
         let state = s.try_borrow().ok();
         let state = state.as_ref().and_then(|s| s.as_ref());
@@ -842,13 +965,13 @@ fn draw_chart(draw: &DRAWITEMSTRUCT) {
             row.is_some_and(|r| r.fresh),
         )
     });
-    // SAFETY: `dc` is the control's device context for this paint; system brushes need
-    // no cleanup; every GDI object created here is deselected and deleted below.
+    // SAFETY: `dc` is the control's device context for this paint; the field brush
+    // belongs to the window state; every GDI object created here is deselected and deleted below.
     unsafe {
-        FillRect(dc, &area, GetSysColorBrush(COLOR_WINDOW));
+        FillRect(dc, &area, field);
         let old_font = SelectObject(dc, font);
         SetBkMode(dc, TRANSPARENT as i32);
-        SetTextColor(dc, GetSysColor(COLOR_GRAYTEXT));
+        SetTextColor(dc, palette.muted);
 
         let label_w = px(40, dpi);
         let label_h = px(20, dpi);
@@ -868,7 +991,7 @@ fn draw_chart(draw: &DRAWITEMSTRUCT) {
         };
         let y_at = |percent: u8| plot.bottom - (plot.bottom - plot.top) * i32::from(percent) / 100;
 
-        let grid = CreatePen(PS_SOLID, 1, 0x00E0_E0E0);
+        let grid = CreatePen(PS_SOLID, 1, palette.grid);
         let old_pen = SelectObject(dc, grid);
         for day in 0..=span / 86_400 {
             let x = x_at(start + day * 86_400);
@@ -901,8 +1024,8 @@ fn draw_chart(draw: &DRAWITEMSTRUCT) {
             draw_text(dc, "No battery history yet", &mut rect, DT_CENTER);
         }
         let width = px(2, dpi);
-        let discharging = CreatePen(PS_SOLID, width, text_color(icon::GREEN));
-        let charging = CreatePen(PS_SOLID, width, text_color(icon::BLUE));
+        let discharging = CreatePen(PS_SOLID, width, palette.level(icon::GREEN));
+        let charging = CreatePen(PS_SOLID, width, palette.level(icon::BLUE));
         for (i, sample) in history.iter().enumerate() {
             let next = history.get(i + 1);
             let end = match next {
@@ -956,10 +1079,10 @@ fn custom_draw(draw: &mut NMLVCUSTOMDRAW) -> u32 {
                 let state = s.try_borrow().ok()?;
                 state.as_ref()?.colors.get(row).copied()
             });
+            let (palette, _, _) = palette();
             draw.clrText = match (draw.iSubItem, color) {
-                (1, Some(color)) => color,
-                // SAFETY: plain colour query.
-                _ => unsafe { GetSysColor(COLOR_WINDOWTEXT) },
+                (1, Some(color)) => palette.level(color),
+                _ => palette.text,
             };
             CDRF_DODEFAULT
         }

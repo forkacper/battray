@@ -31,6 +31,8 @@ NGENUITY, Steam or any other vendor software.
 - **Small settings window**: all devices and settings in one place. Closing it keeps
   battray running in the tray.
 - **Colour-coded levels**: green, amber and red, blue while charging.
+- **Light and dark**: the window, the chart and the tray menu follow the Windows app
+  mode and switch along with it.
 - **Time left and history**: battray learns how fast each device drains, shows how
   long the current charge will last, and charts the last 7 days in the window.
 - **Low battery alerts**, adjustable refresh interval and start with Windows.

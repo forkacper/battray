@@ -5,6 +5,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- Dark mode: the settings window, the history chart and the tray menu follow the
+  Windows app mode and switch along with it.
+
 ## [0.7.0] - 2026-12-03
 
 ### Added

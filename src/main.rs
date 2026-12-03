@@ -13,6 +13,7 @@ mod hid;
 mod history;
 mod icon;
 mod logger;
+mod theme;
 mod tray;
 mod update;
 mod util;
@@ -47,6 +48,7 @@ fn main() {
     }
     // SAFETY: called once at start-up, before any window exists. Crisp icons at any scale.
     unsafe { SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) };
+    theme::allow_dark_menus();
 
     let data_dir = config::data_dir();
     logger::init(&data_dir.join("battray.log"));
