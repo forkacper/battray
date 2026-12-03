@@ -87,6 +87,39 @@ scoop install battray
 Requires Windows 10 or 11. Settings, logs and the battery history are kept in
 `%APPDATA%\battray`.
 
+## JSON for widgets and scripts
+
+battray writes the device list to `%APPDATA%\battray\devices.json` after every
+refresh, for Rainmeter skins, OBS overlays, Home Assistant agents or your own scripts.
+`battray --json` prints the same document: from the running battray if there is one,
+otherwise after polling the devices once.
+
+```json
+{
+  "version": "0.11.0",
+  "updated": 1764835200,
+  "devices": [
+    {
+      "id": "logitech:...",
+      "name": "PRO X SUPERLIGHT 2",
+      "kind": "mouse",
+      "level": 54,
+      "state": "discharging",
+      "fresh": true,
+      "time_left_minutes": 4320
+    }
+  ]
+}
+```
+
+`updated` is in Unix seconds. `kind` is `mouse`, `keyboard`, `gamepad`, `headset` or
+`other`, and `state` is `discharging`, `charging`, `full` or `unknown`. `fresh` is false
+when the device did not answer the last poll, for example while asleep, and `level` is
+then the last known one. `level`, `state` and `time_left_minutes` are `null` when
+unknown.
+
+In PowerShell: `battray --json | ConvertFrom-Json`.
+
 ## Device not working?
 
 If your device is missing or shows a wrong level:

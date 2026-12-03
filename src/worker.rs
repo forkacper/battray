@@ -10,9 +10,10 @@ use std::time::{Duration, Instant};
 
 use windows_sys::Win32::UI::WindowsAndMessaging::PostMessageW;
 
-use crate::devices::{self, Battery, Provider, Reading};
+use crate::devices::{self, Battery, DeviceKind, Provider, Reading};
 use crate::hid;
 use crate::history::{self, History, Sample};
+use crate::json;
 use crate::log;
 
 /// Device arrival is noisy (one event per collection) and drivers need a moment
@@ -31,6 +32,7 @@ pub enum Command {
 pub struct DeviceState {
     pub id: String,
     pub name: String,
+    pub kind: DeviceKind,
     /// Last known battery state, kept while the device is asleep.
     pub battery: Option<Battery>,
     /// Whether `battery` was read during the latest poll.
@@ -109,10 +111,21 @@ fn run(
             Err(RecvTimeoutError::Disconnected) => return,
         }
         let states = poll(&mut providers, &mut last_known, &mut history);
+        let json_path = state_dir.join("devices.json");
+        if let Err(e) = json::save(&json_path, &states, history::now()) {
+            log!("cannot write {}: {e}", json_path.display());
+        }
         *shared.lock().unwrap_or_else(PoisonError::into_inner) = states;
         notify.post(notify.updated_msg);
         wait = interval;
     }
+}
+
+/// Polls every device once, without a running worker, and without writing the history.
+pub fn poll_once(state_dir: &Path) -> Vec<DeviceState> {
+    let mut providers = devices::providers(state_dir);
+    let mut history = History::load_read_only(state_dir.join("history.tsv"));
+    poll(&mut providers, &mut HashMap::new(), &mut history)
 }
 
 /// Waits out a burst of device change events, still honouring interval changes.
@@ -158,6 +171,7 @@ fn poll(
                 history: history.recent(&r.id, since),
                 id: r.id,
                 name: r.name,
+                kind: r.kind,
             }
         })
         .collect();
