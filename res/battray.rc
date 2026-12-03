@@ -1,4 +1,33 @@
-1 ICON "res/battray.ico"
+// Template: build.rs fills in @RES@ (this directory) and the version placeholders.
+
+1 ICON "@RES@/battray.ico"
 
 // Visual styles for the settings window controls (common controls 6).
-1 24 "res/battray.manifest"
+1 24 "@RES@/battray.manifest"
+
+// Version information shown in the file properties and checked by code signing.
+1 VERSIONINFO
+FILEVERSION @VERSION_NUMBERS@
+PRODUCTVERSION @VERSION_NUMBERS@
+FILEOS 0x40004
+FILETYPE 0x1
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904B0"
+        BEGIN
+            VALUE "CompanyName", "Kacper Formas"
+            VALUE "FileDescription", "battray"
+            VALUE "FileVersion", "@VERSION@"
+            VALUE "InternalName", "battray"
+            VALUE "LegalCopyright", "Copyright (c) 2026 Kacper Formas, MIT License"
+            VALUE "OriginalFilename", "battray.exe"
+            VALUE "ProductName", "battray"
+            VALUE "ProductVersion", "@VERSION@"
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x409, 1200
+    END
+END

@@ -24,6 +24,9 @@ AppPublisherURL=https://github.com/forkacper/battray
 AppSupportURL=https://github.com/forkacper/battray/issues
 AppUpdatesURL=https://github.com/forkacper/battray/releases
 VersionInfoVersion={#AppVersion}
+VersionInfoProductName=battray
+VersionInfoProductTextVersion={#AppVersion}
+VersionInfoTextVersion={#AppVersion}
 PrivilegesRequired=lowest
 DefaultDirName={autopf}\battray
 DisableProgramGroupPage=yes
@@ -44,6 +47,7 @@ OutputBaseFilename=battray-setup
 
 [Tasks]
 Name: desktopicon; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
+Name: checkupdates; Description: "Check GitHub once a day for a new version of battray"; GroupDescription: "Updates:"
 
 [Files]
 Source: "{#ExePath}"; DestDir: "{app}"; Flags: ignoreversion
@@ -89,6 +93,44 @@ function PrepareToInstall(var NeedsRestart: Boolean): String;
 begin
   CloseBattray;
   Result := '';
+end;
+
+{ Sets one key=value line in battray's config.ini, keeping the other settings. }
+procedure SetConfigValue(Key, Value: String);
+var
+  Path: String;
+  Lines: TArrayOfString;
+  I: Integer;
+  Found: Boolean;
+begin
+  Path := ExpandConstant('{userappdata}\battray\config.ini');
+  if not LoadStringsFromFile(Path, Lines) then
+    SetArrayLength(Lines, 0);
+  Found := False;
+  for I := 0 to GetArrayLength(Lines) - 1 do
+    if Pos(Key + '=', Lines[I]) = 1 then
+    begin
+      Lines[I] := Key + '=' + Value;
+      Found := True;
+    end;
+  if not Found then
+  begin
+    SetArrayLength(Lines, GetArrayLength(Lines) + 1);
+    Lines[GetArrayLength(Lines) - 1] := Key + '=' + Value;
+  end;
+  ForceDirectories(ExtractFileDir(Path));
+  SaveStringsToFile(Path, Lines, False);
+end;
+
+{ Applies the update check choice from the wizard. A silent update started by
+  battray keeps the setting the user picked in battray since. }
+procedure CurStepChanged(CurStep: TSetupStep);
+begin
+  if (CurStep = ssPostInstall) and not WizardSilent then
+    if WizardIsTaskSelected('checkupdates') then
+      SetConfigValue('check_updates', '1')
+    else
+      SetConfigValue('check_updates', '0');
 end;
 
 function InitializeUninstall: Boolean;

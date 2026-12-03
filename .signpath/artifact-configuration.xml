@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The default artifact configuration of the battray project in SignPath, used for
+     both battray.exe and battray-setup.exe. Kept here for reference; the copy in
+     SignPath is the one in use. CI uploads each file as is (archive: false), so the
+     root is the executable itself. -->
+<artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1">
+  <parameters>
+    <parameter name="version" required="true" />
+  </parameters>
+  <pe-file product-name="battray" product-version="${version}">
+    <authenticode-sign />
+  </pe-file>
+</artifact-configuration>

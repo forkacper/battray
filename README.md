@@ -33,7 +33,7 @@ NGENUITY, Steam or any other vendor software.
 - **Colour-coded levels**: green, amber and red, blue while charging.
 - **Low battery alerts**, adjustable refresh interval and start with Windows.
 - **Private**: no telemetry, no account. The only network access is a daily check
-  for a new version on GitHub, which can be turned off.
+  for a new version on GitHub, which can be turned off in the installer or in the app.
 
 ## Supported devices
 
@@ -118,6 +118,26 @@ patched firmware from the release (`keychron-battray-firmware.zip`), see
 **Windows SmartScreen warns about the exe.**
 The exe is not code signed yet. Choose *More info* and *Run anyway*, or build it
 yourself with `cargo build --release`.
+
+## Code signing policy
+
+Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by
+[SignPath Foundation](https://signpath.org).
+
+Releases of `battray.exe` and `battray-setup.exe` are built from this repository by
+[GitHub Actions](.github/workflows/build.yml) and signed only after a manual approval.
+
+- Committers and reviewers: [Kacper Formas](https://github.com/forkacper)
+- Approvers: [Kacper Formas](https://github.com/forkacper)
+
+### Privacy
+
+battray does not transfer any information to other networked systems, except for a
+check for a new version: once a day it asks the GitHub API for the latest release of
+battray, which GitHub sees like any web request (see the
+[GitHub privacy statement](https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement)).
+The check can be turned off in the installer and with **Check for updates** in the app.
+Nothing else leaves your computer: no telemetry, no account, no device data.
 
 ## Contributing
 

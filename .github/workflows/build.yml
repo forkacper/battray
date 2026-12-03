@@ -13,6 +13,9 @@ permissions:
 jobs:
   build:
     runs-on: windows-latest
+    env:
+      # Releases are signed through SignPath once the repository variable is set.
+      SIGN: ${{ startsWith(github.ref, 'refs/tags/v') && vars.SIGNPATH_ORGANIZATION_ID != '' }}
     steps:
       - uses: actions/checkout@v7
 
@@ -33,9 +36,24 @@ jobs:
       - name: Build release
         run: cargo build --release
 
+      - name: Read version
+        id: version
+        shell: bash
+        run: echo "version=$(cargo pkgid | sed 's/.*[#@]//')" >> "$GITHUB_OUTPUT"
+
       - name: Check version flag
         shell: bash
         run: test "$(target/release/battray.exe --version)" = "battray $(cargo pkgid | sed 's/.*[#@]//')"
+
+      - name: Check version info
+        shell: pwsh
+        # Code signing requires the product name and version in the file properties.
+        run: |
+          $info = (Get-Item target/release/battray.exe).VersionInfo
+          if ($info.ProductName -ne 'battray' -or $info.ProductVersion -ne '${{ steps.version.outputs.version }}') {
+            Write-Error "unexpected version info: $($info.ProductName) $($info.ProductVersion)"
+            exit 1
+          }
 
       - name: Check static CRT
         shell: pwsh
@@ -45,6 +63,35 @@ jobs:
             exit 1
           }
 
+      - name: Upload unsigned battray.exe
+        id: unsigned-exe
+        if: env.SIGN == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          path: target/release/battray.exe
+          archive: false
+
+      - name: Sign battray.exe
+        if: env.SIGN == 'true'
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: battray
+          signing-policy-slug: release-signing
+          github-artifact-id: ${{ steps.unsigned-exe.outputs.artifact-id }}
+          skip-decompress: true
+          # Every release is approved by hand in SignPath first.
+          wait-for-completion-timeout-in-seconds: 3600
+          output-artifact-directory: signed/exe
+          parameters: |
+            version: ${{ toJSON(steps.version.outputs.version) }}
+
+      - name: Use signed battray.exe
+        if: env.SIGN == 'true'
+        shell: pwsh
+        run: Copy-Item (Get-ChildItem signed\exe -Filter *.exe -Recurse | Select-Object -First 1).FullName target\release\battray.exe -Force
+
       - name: Build installer
         shell: pwsh
         # A pinned Inno Setup, not whatever the runner image happens to have.
@@ -52,9 +99,40 @@ jobs:
           $inno = "$env:RUNNER_TEMP\inno"
           Invoke-WebRequest https://github.com/jrsoftware/issrc/releases/download/is-6_7_4/innosetup-6.7.4.exe -OutFile "$env:RUNNER_TEMP\innosetup.exe"
           Start-Process "$env:RUNNER_TEMP\innosetup.exe" -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/CURRENTUSER', "/DIR=$inno" -Wait
-          $version = (cargo pkgid) -replace '.*[#@]', ''
-          & "$inno\ISCC.exe" "/DAppVersion=$version" installer\battray.iss
+          & "$inno\ISCC.exe" "/DAppVersion=${{ steps.version.outputs.version }}" installer\battray.iss
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
+
+      - name: Upload unsigned installer
+        id: unsigned-installer
+        if: env.SIGN == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          path: installer/Output/battray-setup.exe
+          archive: false
+
+      - name: Sign installer
+        if: env.SIGN == 'true'
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: battray
+          signing-policy-slug: release-signing
+          github-artifact-id: ${{ steps.unsigned-installer.outputs.artifact-id }}
+          skip-decompress: true
+          wait-for-completion-timeout-in-seconds: 3600
+          output-artifact-directory: signed/installer
+          parameters: |
+            version: ${{ toJSON(steps.version.outputs.version) }}
+
+      - name: Use signed installer
+        if: env.SIGN == 'true'
+        shell: pwsh
+        run: Copy-Item (Get-ChildItem signed\installer -Filter *.exe -Recurse | Select-Object -First 1).FullName installer\Output\battray-setup.exe -Force
+
+      - name: Checksum installer
+        shell: pwsh
+        run: |
           # battray checks a downloaded installer against this file before running it.
           $hash = (Get-FileHash installer\Output\battray-setup.exe -Algorithm SHA256).Hash.ToLower()
           Set-Content installer\Output\battray-setup.exe.sha256 "$hash  battray-setup.exe" -Encoding ascii -NoNewline
@@ -75,7 +153,7 @@ jobs:
         run: |
           tag="${{ github.ref_name }}"
           awk -v v="${tag#v}" '$0 ~ "^## \\[" v "\\]" { f = 1; next } /^## \[/ { f = 0 } f' CHANGELOG.md > notes.md
-          printf '\nDownload `battray-setup.exe` below to install battray with automatic updates, or `battray.exe` to run it without installing. See the [README](https://github.com/forkacper/battray#readme) for details.\n' >> notes.md
+          printf '\nDownload `battray-setup.exe` below to install battray with automatic updates, or `battray.exe` to run it without installing. See the [README](https://github.com/forkacper/battray#readme) for details and the [code signing policy](https://github.com/forkacper/battray#code-signing-policy).\n' >> notes.md
           gh release create "$tag" --title "battray $tag" --notes-file notes.md || true
           gh release edit "$tag" --title "battray $tag" --notes-file notes.md
           gh release upload "$tag" target/release/battray.exe installer/Output/battray-setup.exe installer/Output/battray-setup.exe.sha256 --clobber
