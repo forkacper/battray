@@ -72,12 +72,13 @@ const IDC_HINT: i32 = 21;
 const IDC_CHECK_UPDATES: i32 = 22;
 const IDC_UPDATE: i32 = 23;
 const IDC_CHART: i32 = 24;
+const IDC_SHOW_KIND: i32 = 25;
 /// Static control style for a control its parent draws (WM_DRAWITEM).
 const SS_OWNERDRAW: u32 = 0x0D;
 
 /// Client area size in device-independent pixels.
 const CLIENT_W: i32 = 420;
-const CLIENT_H: i32 = 568;
+const CLIENT_H: i32 = 600;
 const STYLE: u32 = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX;
 /// Widths of the Device, Battery and Status columns.
 const COLUMNS: [(Text, i32); 3] = [
@@ -98,7 +99,7 @@ struct Control {
 }
 
 /// Every control, in tab order. Positions are in device-independent pixels.
-fn controls() -> [Control; 19] {
+fn controls() -> [Control; 20] {
     const fn c(id: i32, class: PCWSTR, text: &'static str, style: u32, rect: [i32; 4]) -> Control {
         Control {
             id,
@@ -161,49 +162,56 @@ fn controls() -> [Control; 19] {
         ),
         c(0, label, "%", 0, [260, 378, 24, 20]),
         c(
+            IDC_SHOW_KIND,
+            button,
+            tr(Text::ShowKind),
+            check,
+            [16, 406, 388, 24],
+        ),
+        c(
             IDC_AUTOSTART,
             button,
             tr(Text::StartWithWindows),
             check,
-            [16, 406, 388, 24],
+            [16, 438, 388, 24],
         ),
         c(
             IDC_CHECK_UPDATES,
             button,
             tr(Text::CheckForUpdates),
             check,
-            [16, 438, 216, 24],
+            [16, 470, 216, 24],
         ),
         // Shown only while a newer version is available.
-        c(IDC_UPDATE, button, "", push, [240, 434, 164, 30]),
+        c(IDC_UPDATE, button, "", push, [240, 466, 164, 30]),
         c(
             IDC_REFRESH,
             button,
             tr(Text::RefreshNow),
             push,
-            [16, 480, 124, 30],
+            [16, 512, 124, 30],
         ),
         c(
             IDC_DIAGNOSTICS,
             button,
             tr(Text::SaveDiagnostics),
             push,
-            [148, 480, 124, 30],
+            [148, 512, 124, 30],
         ),
         c(
             IDC_FOLDER,
             button,
             tr(Text::OpenDataFolder),
             push,
-            [280, 480, 124, 30],
+            [280, 512, 124, 30],
         ),
-        c(IDC_HINT, label, "", 0, [16, 530, 276, 20]),
+        c(IDC_HINT, label, "", 0, [16, 562, 276, 20]),
         c(
             IDC_EXIT,
             button,
             tr(Text::ExitBattray),
             push,
-            [300, 524, 104, 30],
+            [300, 556, 104, 30],
         ),
     ]
 }
@@ -599,6 +607,7 @@ fn fill(hwnd: HWND, view: &View) {
         EnableWindow(edit, enabled);
         EnableWindow(item(hwnd, IDC_UPDOWN), enabled);
     }
+    set_check(item(hwnd, IDC_SHOW_KIND), view.config.show_kind);
     set_check(item(hwnd, IDC_AUTOSTART), view.autostart);
     set_check(item(hwnd, IDC_CHECK_UPDATES), view.config.check_updates);
     fill_update(hwnd, view);
@@ -740,6 +749,7 @@ fn apply_theme(hwnd: HWND) {
         (IDC_MODE, combo),
         (IDC_INTERVAL, combo),
         (IDC_NOTIFY, unthemed),
+        (IDC_SHOW_KIND, unthemed),
         (IDC_AUTOSTART, unthemed),
         (IDC_CHECK_UPDATES, unthemed),
         (IDC_UPDATE, explorer),
@@ -919,6 +929,7 @@ fn command(hwnd: HWND, wparam: WPARAM) -> Option<Change> {
             INTERVAL_CHOICES.get(index).map(|&s| Change::Interval(s))
         }
         (IDC_NOTIFY, BN_CLICKED) => Some(Change::NotifyLow(is_checked(control))),
+        (IDC_SHOW_KIND, BN_CLICKED) => Some(Change::ShowKind(is_checked(control))),
         (IDC_AUTOSTART, BN_CLICKED) => Some(Change::Autostart(is_checked(control))),
         (IDC_CHECK_UPDATES, BN_CLICKED) => Some(Change::CheckUpdates(is_checked(control))),
         (IDC_UPDATE, BN_CLICKED) => Some(Change::Update),

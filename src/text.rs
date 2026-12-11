@@ -77,6 +77,13 @@ texts! {
         "Lancer avec Windows",
         "Iniciar con Windows",
     ],
+    ShowKind => [
+        "Show the device type in the tray icon",
+        "Pokazuj typ urządzenia w ikonie w zasobniku",
+        "Gerätetyp im Symbol im Infobereich anzeigen",
+        "Afficher le type d'appareil dans l'icône",
+        "Mostrar el tipo de dispositivo en el icono",
+    ],
     CheckForUpdates => [
         "Check for updates",
         "Sprawdzaj aktualizacje",

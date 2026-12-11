@@ -31,6 +31,8 @@ pub struct Config {
     pub notify_low: bool,
     pub low_threshold: u8,
     pub check_updates: bool,
+    /// Draws a small device type symbol above the percentage in the tray icon.
+    pub show_kind: bool,
 }
 
 impl Default for Config {
@@ -41,6 +43,7 @@ impl Default for Config {
             notify_low: true,
             low_threshold: 20,
             check_updates: true,
+            show_kind: false,
         }
     }
 }
@@ -81,6 +84,7 @@ impl Config {
                     }
                 }
                 "check_updates" => cfg.check_updates = value != "0",
+                "show_kind" => cfg.show_kind = value == "1",
                 _ => {}
             }
         }
@@ -94,11 +98,12 @@ impl Config {
             TrayMode::Single(id) => format!("device:{id}"),
         };
         let text = format!(
-            "mode={mode}\ninterval={}\nnotify_low={}\nlow_threshold={}\ncheck_updates={}\n",
+            "mode={mode}\ninterval={}\nnotify_low={}\nlow_threshold={}\ncheck_updates={}\nshow_kind={}\n",
             self.interval_secs,
             u8::from(self.notify_low),
             self.low_threshold,
-            u8::from(self.check_updates)
+            u8::from(self.check_updates),
+            u8::from(self.show_kind)
         );
         fs::write(path, text)
     }
@@ -230,6 +235,7 @@ mod tests {
             notify_low: false,
             low_threshold: 15,
             check_updates: false,
+            show_kind: true,
         };
         cfg.save(&path).expect("temp dir is writable");
         let loaded = Config::load(&path);
@@ -239,6 +245,7 @@ mod tests {
         assert!(!loaded.notify_low);
         assert_eq!(loaded.low_threshold, 15);
         assert!(!loaded.check_updates);
+        assert!(loaded.show_kind);
     }
 
     #[test]
@@ -260,5 +267,6 @@ mod tests {
         assert_eq!(loaded.mode, TrayMode::Lowest);
         assert_eq!(loaded.interval_secs, 60);
         assert!(loaded.check_updates);
+        assert!(!loaded.show_kind);
     }
 }

@@ -27,7 +27,8 @@ NGENUITY, Steam or any other vendor software.
 - **One app for every brand**: shows all your wireless devices together, over
   2.4 GHz receivers, Bluetooth and USB.
 - **Your choice of tray display**: one icon with the lowest battery, one icon per
-  device, or a single device you pick.
+  device, or a single device you pick, optionally with a mouse, keyboard, headset or
+  gamepad symbol above the percentage.
 - **Small settings window**: all devices and settings in one place. Closing it keeps
   battray running in the tray.
 - **Colour-coded levels**: green, amber and red, blue while charging.

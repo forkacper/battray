@@ -68,6 +68,7 @@ const ID_EXIT: u32 = 9;
 const ID_OPEN: u32 = 10;
 const ID_UPDATE: u32 = 11;
 const ID_CHECK_UPDATES: u32 = 12;
+const ID_SHOW_KIND: u32 = 13;
 const ID_INTERVAL_BASE: u32 = 100;
 const ID_SINGLE_BASE: u32 = 200;
 
@@ -85,6 +86,7 @@ thread_local! {
 #[derive(PartialEq)]
 struct Look {
     text: String,
+    symbol: Option<char>,
     color: Rgb,
     tip: String,
 }
@@ -124,6 +126,7 @@ pub enum Change {
     Interval(u64),
     NotifyLow(bool),
     Threshold(u8),
+    ShowKind(bool),
     Autostart(bool),
     CheckUpdates(bool),
     Update,
@@ -496,14 +499,17 @@ impl App {
     fn refresh_icons(&mut self) {
         let tip_all = self.summary_tip();
         let threshold = self.config.low_threshold;
+        let show_kind = self.config.show_kind;
+        let look =
+            |device: Option<&DeviceState>, tip: String| look(device, threshold, show_kind, tip);
         let desired: Vec<(u32, Look)> = match &self.config.mode {
-            TrayMode::Lowest => vec![(MAIN_UID, look(self.lowest(), threshold, tip_all))],
+            TrayMode::Lowest => vec![(MAIN_UID, look(self.lowest(), tip_all))],
             TrayMode::Single(id) => {
                 let device = self.devices.iter().find(|d| &d.id == id);
-                vec![(MAIN_UID, look(device, threshold, tip_all))]
+                vec![(MAIN_UID, look(device, tip_all))]
             }
             TrayMode::PerDevice if self.devices.is_empty() => {
-                vec![(MAIN_UID, look(None, threshold, tip_all))]
+                vec![(MAIN_UID, look(None, tip_all))]
             }
             TrayMode::PerDevice => {
                 let devices = self.devices.clone();
@@ -511,7 +517,7 @@ impl App {
                     .iter()
                     .map(|d| {
                         let tip = format!("{}\nbattray", device_line(d));
-                        (self.uid_for(&d.id), look(Some(d), threshold, tip))
+                        (self.uid_for(&d.id), look(Some(d), tip))
                     })
                     .collect()
             }
@@ -569,7 +575,7 @@ impl App {
         }
         // SAFETY: plain metric queries.
         let size = unsafe { GetSystemMetricsForDpi(SM_CXSMICON, GetDpiForSystem()) };
-        let Some(hicon) = icon::render(&look.text, look.color, size) else {
+        let Some(hicon) = icon::render(&look.text, look.symbol, look.color, size) else {
             log!("cannot render tray icon");
             return;
         };
@@ -739,6 +745,13 @@ impl App {
                 tr(Text::OnlyMissing),
             );
         }
+        separator(display);
+        append(
+            display,
+            checked(self.config.show_kind),
+            ID_SHOW_KIND,
+            tr(Text::ShowKind),
+        );
         append_popup(menu, display, tr(Text::TrayDisplay));
 
         for (i, secs) in INTERVAL_CHOICES.iter().enumerate() {
@@ -794,6 +807,7 @@ impl App {
             ID_AUTOSTART => Change::Autostart(!config::autostart_enabled()),
             ID_UPDATE => Change::Update,
             ID_CHECK_UPDATES => Change::CheckUpdates(!self.config.check_updates),
+            ID_SHOW_KIND => Change::ShowKind(!self.config.show_kind),
             ID_DIAGNOSTICS => Change::Diagnostics,
             ID_OPEN_FOLDER => Change::OpenFolder,
             ID_EXIT => Change::Exit,
@@ -838,6 +852,11 @@ impl App {
                 self.save_config();
                 self.refresh_icons();
             }
+            Change::ShowKind(on) => {
+                self.config.show_kind = on;
+                self.save_config();
+                self.refresh_icons();
+            }
             Change::Autostart(on) => {
                 if let Err(e) = config::set_autostart(on) {
                     log!("cannot change autostart: {e}");
@@ -871,8 +890,8 @@ impl App {
     }
 }
 
-/// Icon text, colour and tooltip for a device (or for "nothing to show").
-fn look(device: Option<&DeviceState>, threshold: u8, tip: String) -> Look {
+/// Icon text, symbol, colour and tooltip for a device (or for "nothing to show").
+fn look(device: Option<&DeviceState>, threshold: u8, show_kind: bool, tip: String) -> Look {
     let text = match device {
         None => "-".to_owned(),
         Some(DeviceState { battery: None, .. }) => "?".to_owned(),
@@ -880,8 +899,16 @@ fn look(device: Option<&DeviceState>, threshold: u8, tip: String) -> Look {
             battery: Some(b), ..
         }) => b.percent.to_string(),
     };
+    let symbol = device
+        .filter(|_| show_kind)
+        .and_then(|d| icon::kind_symbol(d.kind));
     let color = device.map_or(icon::GRAY, |d| level_color(d, threshold));
-    Look { text, color, tip }
+    Look {
+        text,
+        symbol,
+        color,
+        tip,
+    }
 }
 
 /// Status colour of a device: gray when unknown or asleep, blue when charging,
