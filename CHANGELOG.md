@@ -5,6 +5,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-15
+
 ### Added
 
 - An option to show the device type (mouse, keyboard, headset or gamepad) as a small
@@ -167,7 +169,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Sony DualSense and DualSense Edge over Bluetooth and USB.
 - Refresh interval, low battery alerts, start with Windows and a diagnostics report.
 
-[Unreleased]: https://github.com/forkacper/battray/compare/v0.11.0...HEAD
+[Unreleased]: https://github.com/forkacper/battray/compare/v0.12.0...HEAD
+[0.12.0]: https://github.com/forkacper/battray/compare/v0.11.0...v0.12.0
 [0.11.0]: https://github.com/forkacper/battray/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/forkacper/battray/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/forkacper/battray/compare/v0.8.0...v0.9.0
